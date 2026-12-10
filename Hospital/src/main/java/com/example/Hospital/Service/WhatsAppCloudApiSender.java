@@ -45,8 +45,22 @@ public class WhatsAppCloudApiSender implements OtpDeliveryService {
                                 "code", templateLanguage
                         ),
                         "components", new Object[]{
+                                // OTP in the message body
                                 Map.of(
                                         "type", "body",
+                                        "parameters", new Object[]{
+                                                Map.of(
+                                                        "type", "text",
+                                                        "text", otp
+                                                )
+                                        }
+                                ),
+
+                                // OTP in the dynamic URL button
+                                Map.of(
+                                        "type", "button",
+                                        "sub_type", "url",
+                                        "index", "0",
                                         "parameters", new Object[]{
                                                 Map.of(
                                                         "type", "text",
@@ -67,9 +81,8 @@ public class WhatsAppCloudApiSender implements OtpDeliveryService {
                     .toBodilessEntity();
 
         } catch (RuntimeException ex) {
-            // Do not log OTPs, access tokens, or message payloads.
             throw new IllegalStateException(
-                    "Unable to send WhatsApp verification message"
+                    "Unable to send WhatsApp verification message", ex
             );
         }
     }

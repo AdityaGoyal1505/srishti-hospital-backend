@@ -95,7 +95,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalState(IllegalStateException e) {
-        log.warn("Illegal state: {}", e.getMessage());
+        log.warn("Illegal state: {}", e.getMessage(), e);
         return buildError(HttpStatus.CONFLICT, e.getMessage());
     }
 

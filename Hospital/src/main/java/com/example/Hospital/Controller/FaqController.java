@@ -1,4 +1,4 @@
-package com.example.Hospital.controller;
+package com.example.Hospital.Controller;
 
 import com.example.Hospital.DTO.FaqRequestDTO;
 import com.example.Hospital.DTO.FaqResponseDTO;
