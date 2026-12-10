@@ -78,7 +78,6 @@ public class WhatsAppCloudApiSender implements OtpDeliveryService {
                     .body(payload)
                     .retrieve()
                     .toBodilessEntity();
-
         } catch (RuntimeException ex) {
             throw new IllegalStateException(
                     "Unable to send WhatsApp verification message", ex
