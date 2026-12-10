@@ -71,7 +71,6 @@ public class WhatsAppCloudApiSender implements OtpDeliveryService {
                         }
                 )
         );
-
         try {
             whatsAppRestClient.post()
                     .uri("/{version}/{phoneNumberId}/messages",
