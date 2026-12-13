@@ -68,6 +68,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/hospital-services/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/doctors/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/packages/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/home-nursing-services/**").permitAll()
                         // Medicines: the catalogue is public, staff-only things come first
                         .requestMatchers(HttpMethod.GET, "/api/medicines/admin", "/api/medicines/low-stock").hasAnyRole("ADMIN", "RECEPTION")
                         .requestMatchers(HttpMethod.GET, "/api/medicines", "/api/medicines/{id}").permitAll()
@@ -89,6 +90,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/enquiries/**").hasAnyRole("ADMIN", "RECEPTION")
                         // Protected APIs
                         .requestMatchers("/api/packages/**").hasAnyRole("ADMIN", "RECEPTION")
+                        .requestMatchers("/api/home-nursing-services/**").hasAnyRole("ADMIN", "RECEPTION")
+                        .requestMatchers("/api/home-nursing-requests/**").authenticated()
                         .requestMatchers("/api/package-enquiries/**").authenticated()
                         .requestMatchers("/api/users/**").authenticated()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
