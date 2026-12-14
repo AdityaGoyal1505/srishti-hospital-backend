@@ -11,6 +11,8 @@ import com.example.Hospital.model.HomeNursingRequest;
 import com.example.Hospital.model.HomeNursingService;
 import com.example.Hospital.model.User;
 import com.example.Hospital.model.enums.HomeNursingRequestStatus;
+import com.example.Hospital.model.enums.NotificationType;
+import com.example.Hospital.model.enums.UserRole;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
@@ -37,13 +39,16 @@ public class HomeNursingRequestService {
     private final HomeNursingRequestRepository requestRepository;
     private final HomeNursingServiceRepository serviceRepository;
     private final UserRepository userRepository;
+    private final NotificationHelper notificationHelper;
 
     public HomeNursingRequestService(HomeNursingRequestRepository requestRepository,
                                      HomeNursingServiceRepository serviceRepository,
-                                     UserRepository userRepository) {
+                                     UserRepository userRepository,
+                                     NotificationHelper notificationHelper) {
         this.requestRepository = requestRepository;
         this.serviceRepository = serviceRepository;
         this.userRepository = userRepository;
+        this.notificationHelper = notificationHelper;
     }
 
     @Transactional
@@ -68,7 +73,15 @@ public class HomeNursingRequestService {
         entity.setPreferredTimeSlot(clean(dto.preferredTimeSlot()));
         entity.setStatus(PENDING);
 
-        return toResponse(requestRepository.save(entity));
+        HomeNursingRequest saved = requestRepository.save(entity);
+        notificationHelper.notifyRoles(
+                List.of(UserRole.ADMIN),
+                null,
+                "New home nursing request",
+                "Patient " + user.getName() + " requested " + service.getName() + " (PENDING).",
+                NotificationType.GENERAL
+        );
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -111,7 +124,14 @@ public class HomeNursingRequestService {
         }
 
         entity.setStatus(next);
-        return toResponse(requestRepository.save(entity));
+        HomeNursingRequest saved = requestRepository.save(entity);
+        notificationHelper.notifyUser(
+                saved.getUser().getId(),
+                "Home nursing request updated",
+                "Your home nursing request for " + saved.getService().getName() + " is now " + next + ".",
+                NotificationType.GENERAL
+        );
+        return toResponse(saved);
     }
 
     @Transactional

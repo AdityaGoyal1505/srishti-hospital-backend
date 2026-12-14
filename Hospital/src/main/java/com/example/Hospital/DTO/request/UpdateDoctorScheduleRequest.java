@@ -10,13 +10,12 @@ import java.util.Set;
 
 public record UpdateDoctorScheduleRequest(
 
-        @NotNull(message = "Day of week is required")
+        Boolean onCall,
+
         DayOfWeek dayOfWeek,
 
-        @NotNull(message = "Start time is required")
         LocalTime startTime,
 
-        @NotNull(message = "End time is required")
         LocalTime endTime,
 
         LocalDate validFrom,
@@ -29,9 +28,17 @@ public record UpdateDoctorScheduleRequest(
 
 ) {
 
+    @AssertTrue(message = "Day of week, start time, and end time are required when onCall is false")
+    public boolean isScheduleFieldsPresent() {
+        if (Boolean.TRUE.equals(onCall)) {
+            return true;
+        }
+        return dayOfWeek != null && startTime != null && endTime != null;
+    }
+
     @AssertTrue(message = "End time must be after start time")
     public boolean isTimeRangeValid() {
-        if (startTime == null || endTime == null) {
+        if (Boolean.TRUE.equals(onCall) || startTime == null || endTime == null) {
             return true;
         }
         return endTime.isAfter(startTime);

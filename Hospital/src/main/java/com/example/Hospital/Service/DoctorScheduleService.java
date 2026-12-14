@@ -3,17 +3,26 @@ package com.example.Hospital.Service;
 import com.example.Hospital.DTO.request.CreateDoctorScheduleRequest;
 import com.example.Hospital.DTO.request.UpdateDoctorScheduleRequest;
 import com.example.Hospital.DTO.response.DoctorScheduleResponse;
+import com.example.Hospital.Repository.AppointmentRepository;
 import com.example.Hospital.Repository.DoctorScheduleRepository;
 import com.example.Hospital.Repository.UserRepository;
+import com.example.Hospital.model.Appointment;
 import com.example.Hospital.model.DoctorSchedule;
 import com.example.Hospital.model.User;
+import com.example.Hospital.model.enums.AppointmentStatus;
+import com.example.Hospital.model.enums.NotificationType;
 import com.example.Hospital.model.enums.UserRole;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -21,15 +30,24 @@ import java.util.Set;
 @Service
 public class DoctorScheduleService {
 
+    private static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Kolkata");
+    private static final DateTimeFormatter DISPLAY_FORMAT = DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a");
+
     private final DoctorScheduleRepository scheduleRepository;
     private final UserRepository userRepository;
+    private final AppointmentRepository appointmentRepository;
+    private final NotificationHelper notificationHelper;
 
     public DoctorScheduleService(
             DoctorScheduleRepository scheduleRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            AppointmentRepository appointmentRepository,
+            NotificationHelper notificationHelper
     ) {
         this.scheduleRepository = scheduleRepository;
         this.userRepository = userRepository;
+        this.appointmentRepository = appointmentRepository;
+        this.notificationHelper = notificationHelper;
     }
 
     @Transactional
@@ -56,11 +74,14 @@ public class DoctorScheduleService {
             );
         }
 
+        boolean onCall = Boolean.TRUE.equals(request.onCall());
+
         DoctorSchedule schedule = new DoctorSchedule();
         schedule.setDoctor(doctor);
-        schedule.setDayOfWeek(request.dayOfWeek());
-        schedule.setStartTime(request.startTime());
-        schedule.setEndTime(request.endTime());
+        schedule.setOnCall(onCall);
+        schedule.setDayOfWeek(onCall ? null : request.dayOfWeek());
+        schedule.setStartTime(onCall ? null : request.startTime());
+        schedule.setEndTime(onCall ? null : request.endTime());
         schedule.setValidFrom(request.validFrom());
         schedule.setValidUntil(request.validUntil());
         schedule.setBlockedDates(
@@ -125,9 +146,13 @@ public class DoctorScheduleService {
                 request.leaveDates()
         );
 
-        schedule.setDayOfWeek(request.dayOfWeek());
-        schedule.setStartTime(request.startTime());
-        schedule.setEndTime(request.endTime());
+        List<Appointment> previouslyCovered = findAppointmentsCoveredBy(schedule);
+        boolean onCall = Boolean.TRUE.equals(request.onCall());
+
+        schedule.setOnCall(onCall);
+        schedule.setDayOfWeek(onCall ? null : request.dayOfWeek());
+        schedule.setStartTime(onCall ? null : request.startTime());
+        schedule.setEndTime(onCall ? null : request.endTime());
         schedule.setValidFrom(request.validFrom());
         schedule.setValidUntil(request.validUntil());
 
@@ -144,7 +169,9 @@ public class DoctorScheduleService {
 
         validateNoOverlap(schedule, id);
 
-        return toResponse(scheduleRepository.save(schedule));
+        DoctorSchedule saved = scheduleRepository.save(schedule);
+        notifyAffectedAppointments(previouslyCovered, saved.getDoctor().getId(), null);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -156,16 +183,104 @@ public class DoctorScheduleService {
 
         if (active) {
             validateNoOverlap(schedule, id);
+            schedule.setActive(true);
+            return toResponse(scheduleRepository.save(schedule));
         }
 
-        schedule.setActive(active);
-        return toResponse(scheduleRepository.save(schedule));
+        List<Appointment> previouslyCovered = findAppointmentsCoveredBy(schedule);
+        schedule.setActive(false);
+        DoctorSchedule saved = scheduleRepository.save(schedule);
+        notifyAffectedAppointments(previouslyCovered, saved.getDoctor().getId(), null);
+        return toResponse(saved);
     }
 
     @Transactional
     public void deleteSchedule(Long id) {
         DoctorSchedule schedule = findSchedule(id);
+        List<Appointment> previouslyCovered = findAppointmentsCoveredBy(schedule);
+        Long doctorId = schedule.getDoctor().getId();
         scheduleRepository.delete(schedule);
+        notifyAffectedAppointments(previouslyCovered, doctorId, id);
+    }
+
+    private List<Appointment> findAppointmentsCoveredBy(DoctorSchedule schedule) {
+        if (!schedule.isActive()) {
+            return List.of();
+        }
+        List<Appointment> upcoming = appointmentRepository.findByDoctor_IdAndStatusInAndStartAtAfter(
+                schedule.getDoctor().getId(),
+                Set.of(AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED),
+                Instant.now()
+        );
+        return upcoming.stream()
+                .filter(a -> coversAppointment(schedule, a))
+                .toList();
+    }
+
+    private void notifyAffectedAppointments(List<Appointment> previouslyCovered, Long doctorId, Long deletedScheduleId) {
+        if (previouslyCovered.isEmpty()) {
+            return;
+        }
+        for (Appointment appointment : previouslyCovered) {
+            ZoneId zone = resolveZone(appointment.getPatientTimeZone());
+            LocalDateTime localStart = LocalDateTime.ofInstant(appointment.getStartAt(), zone);
+            List<DoctorSchedule> activeForDay = scheduleRepository
+                    .findByDoctor_IdAndDayOfWeekAndActiveTrue(doctorId, localStart.getDayOfWeek());
+            boolean stillCovered = activeForDay.stream()
+                    .filter(s -> deletedScheduleId == null || !s.getId().equals(deletedScheduleId))
+                    .anyMatch(s -> coversAppointment(s, appointment));
+
+            if (!stillCovered) {
+                String doctorName = appointment.getDoctor() != null ? appointment.getDoctor().getName() : "your doctor";
+                notificationHelper.notifyUser(
+                        appointment.getPatient().getId(),
+                        "Doctor schedule changed",
+                        "Dr. " + doctorName + "'s schedule or leave changed, affecting your appointment on "
+                                + localStart.format(DISPLAY_FORMAT) + ". Please reschedule or contact reception.",
+                        NotificationType.APPOINTMENT
+                );
+            }
+        }
+    }
+
+    private boolean coversAppointment(DoctorSchedule schedule, Appointment appointment) {
+        if (schedule.isOnCall() || schedule.getDayOfWeek() == null
+                || schedule.getStartTime() == null || schedule.getEndTime() == null) {
+            return false;
+        }
+        ZoneId zone = resolveZone(appointment.getPatientTimeZone());
+        LocalDateTime localStart = LocalDateTime.ofInstant(appointment.getStartAt(), zone);
+        LocalDate date = localStart.toLocalDate();
+        LocalTime start = localStart.toLocalTime();
+
+        if (schedule.getDayOfWeek() != date.getDayOfWeek()) {
+            return false;
+        }
+        if (schedule.getValidFrom() != null && date.isBefore(schedule.getValidFrom())) {
+            return false;
+        }
+        if (schedule.getValidUntil() != null && date.isAfter(schedule.getValidUntil())) {
+            return false;
+        }
+        if (schedule.getBlockedDates() != null && schedule.getBlockedDates().contains(date)) {
+            return false;
+        }
+        if (schedule.getLeaveDates() != null && schedule.getLeaveDates().contains(date)) {
+            return false;
+        }
+        return !start.isBefore(schedule.getStartTime())
+                && !start.plusMinutes(30).isAfter(schedule.getEndTime());
+    }
+
+    private ZoneId resolveZone(String timeZone) {
+        if (timeZone == null || timeZone.isBlank()) {
+            return DEFAULT_ZONE;
+        }
+        try {
+            return ZoneId.of(timeZone);
+        } catch (Exception e) {
+            return DEFAULT_ZONE;
+        }
     }
 
     private DoctorSchedule findSchedule(Long id) {
@@ -233,7 +348,10 @@ public class DoctorScheduleService {
             DoctorSchedule candidate,
             Long excludedId
     ) {
-        if (!candidate.isActive()) {
+        if (!candidate.isActive() || candidate.isOnCall()
+                || candidate.getDayOfWeek() == null
+                || candidate.getStartTime() == null
+                || candidate.getEndTime() == null) {
             return;
         }
 
@@ -247,6 +365,9 @@ public class DoctorScheduleService {
         for (DoctorSchedule existing : existingSchedules) {
             if (excludedId != null
                     && existing.getId().equals(excludedId)) {
+                continue;
+            }
+            if (existing.isOnCall() || existing.getStartTime() == null || existing.getEndTime() == null) {
                 continue;
             }
 
@@ -293,20 +414,6 @@ public class DoctorScheduleService {
     private DoctorScheduleResponse toResponse(
             DoctorSchedule schedule
     ) {
-        return new DoctorScheduleResponse(
-                schedule.getId(),
-                schedule.getDoctor().getId(),
-                schedule.getDoctor().getName(),
-                schedule.getDayOfWeek(),
-                schedule.getStartTime(),
-                schedule.getEndTime(),
-                schedule.getValidFrom(),
-                schedule.getValidUntil(),
-                schedule.getBlockedDates(),
-                schedule.getLeaveDates(),
-                schedule.isActive(),
-                schedule.getCreatedAt(),
-                schedule.getUpdatedAt()
-        );
+        return DoctorScheduleResponse.from(schedule);
     }
 }

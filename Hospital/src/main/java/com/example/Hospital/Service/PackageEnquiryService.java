@@ -9,6 +9,7 @@ import com.example.Hospital.Repository.UserRepository;
 import com.example.Hospital.model.MedicalPackage;
 import com.example.Hospital.model.PackageEnquiry;
 import com.example.Hospital.model.User;
+import com.example.Hospital.model.enums.NotificationType;
 import com.example.Hospital.model.enums.PackageEnquiryStatus;
 import com.example.Hospital.model.enums.UserRole;
 import org.springframework.http.HttpStatus;
@@ -28,13 +29,16 @@ public class PackageEnquiryService {
     private final PackageEnquiryRepository enquiryRepository;
     private final MedicalPackageRepository medicalPackageRepository;
     private final UserRepository userRepository;
+    private final NotificationHelper notificationHelper;
 
     public PackageEnquiryService(PackageEnquiryRepository enquiryRepository,
                                  MedicalPackageRepository medicalPackageRepository,
-                                 UserRepository userRepository) {
+                                 UserRepository userRepository,
+                                 NotificationHelper notificationHelper) {
         this.enquiryRepository = enquiryRepository;
         this.medicalPackageRepository = medicalPackageRepository;
         this.userRepository = userRepository;
+        this.notificationHelper = notificationHelper;
     }
 
     @Transactional
@@ -89,6 +93,13 @@ public class PackageEnquiryService {
         }
 
         PackageEnquiry saved = enquiryRepository.save(enquiry);
+        notificationHelper.notifyRoles(
+                List.of(UserRole.ADMIN, UserRole.RECEPTION),
+                null,
+                "New package enquiry",
+                saved.getName() + " enquired about package: " + saved.getPackageName() + ".",
+                NotificationType.GENERAL
+        );
         return mapToResponse(saved);
     }
 

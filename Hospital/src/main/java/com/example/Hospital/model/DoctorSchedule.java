@@ -37,14 +37,15 @@ public class DoctorSchedule {
     private User doctor;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "day_of_week", nullable = false, length = 15)
+    @Column(name = "day_of_week", length = 15)
     private DayOfWeek dayOfWeek;
 
-    @Column(nullable = false)
     private LocalTime startTime;
 
-    @Column(nullable = false)
     private LocalTime endTime;
+
+    @Column(name = "on_call", nullable = false)
+    private boolean onCall = false;
 
     private LocalDate validFrom;
 

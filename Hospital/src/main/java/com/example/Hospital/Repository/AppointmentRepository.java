@@ -34,6 +34,12 @@ public interface AppointmentRepository
 
     List<Appointment> findByPatient_IdAndStatusIn(Long patientId, Collection<AppointmentStatus> statuses);
 
+    List<Appointment> findByDoctor_IdAndStatusInAndStartAtAfter(
+            Long doctorId,
+            Collection<AppointmentStatus> statuses,
+            Instant after
+    );
+
     long countByService_IdAndStatusInAndStartAtLessThanAndEndAtGreaterThan(
             Long serviceId,
             Collection<AppointmentStatus> statuses,

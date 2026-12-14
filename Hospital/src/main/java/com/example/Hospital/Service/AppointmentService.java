@@ -15,6 +15,7 @@ import com.example.Hospital.model.HospitalService;
 import com.example.Hospital.model.User;
 import com.example.Hospital.model.enums.AppointmentStatus;
 import com.example.Hospital.model.enums.AppointmentType;
+import com.example.Hospital.model.enums.NotificationType;
 import com.example.Hospital.model.enums.UserRole;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,22 +38,27 @@ public class AppointmentService {
     private static final Duration APPOINTMENT_DURATION = Duration.ofMinutes(15);
     private static final Duration COOLDOWN = Duration.ofMinutes(15);
     private static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Kolkata");
-    private static final Set<AppointmentStatus> BLOCKING_STATUSES = Set.of(AppointmentStatus.CONFIRMED, AppointmentStatus.COMPLETED);
+    private static final DateTimeFormatter DISPLAY_FORMAT = DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a");
+    private static final Set<AppointmentStatus> BLOCKING_STATUSES =
+            Set.of(AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED, AppointmentStatus.COMPLETED);
     private static final int DEFAULT_MAX_SERVICE_CONCURRENT_CAPACITY = 5;
 
     private final AppointmentRepository appointmentRepository;
     private final DoctorScheduleRepository scheduleRepository;
     private final UserRepository userRepository;
     private final HospitalServiceRepository hospitalServiceRepository;
+    private final NotificationHelper notificationHelper;
 
     public AppointmentService(AppointmentRepository appointmentRepository,
                               DoctorScheduleRepository scheduleRepository,
                               UserRepository userRepository,
-                              HospitalServiceRepository hospitalServiceRepository) {
+                              HospitalServiceRepository hospitalServiceRepository,
+                              NotificationHelper notificationHelper) {
         this.appointmentRepository = appointmentRepository;
         this.scheduleRepository = scheduleRepository;
         this.userRepository = userRepository;
         this.hospitalServiceRepository = hospitalServiceRepository;
+        this.notificationHelper = notificationHelper;
     }
 
     @Transactional
@@ -125,6 +132,9 @@ public class AppointmentService {
 
             boolean scheduleMatches = false;
             for (DoctorSchedule schedule : schedules) {
+                if (schedule.isOnCall() || schedule.getStartTime() == null || schedule.getEndTime() == null) {
+                    continue;
+                }
                 if (!isScheduleValidOnDate(schedule, appointmentDate)) {
                     continue;
                 }
@@ -176,9 +186,18 @@ public class AppointmentService {
         appointment.setReason(request.getReason());
         appointment.setCollectionType(request.getCollectionType());
         appointment.setCollectionAddress(request.getCollectionAddress());
-        appointment.setStatus(AppointmentStatus.CONFIRMED);
+        appointment.setStatus(AppointmentStatus.PENDING);
 
-        return toResponse(appointmentRepository.save(appointment));
+        Appointment saved = appointmentRepository.save(appointment);
+        notificationHelper.notifyRoles(
+                List.of(UserRole.ADMIN),
+                null,
+                "New appointment request",
+                "Patient " + patient.getName() + " requested an appointment" + targetLabel(saved)
+                        + " for " + formattedTime(saved) + " (PENDING).",
+                NotificationType.APPOINTMENT
+        );
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -245,8 +264,9 @@ public class AppointmentService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to update this appointment");
         }
 
-        if (appointment.getStatus() != AppointmentStatus.CONFIRMED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only confirmed appointments can be updated");
+        if (appointment.getStatus() != AppointmentStatus.CONFIRMED
+                && appointment.getStatus() != AppointmentStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only pending or confirmed appointments can be updated");
         }
 
         if (request.getType() != null) {
@@ -274,6 +294,7 @@ public class AppointmentService {
             appointment.setService(service);
         }
 
+        boolean rescheduledFromConfirmedByPatient = false;
         if (request.getPreferredAt() != null && !request.getPreferredAt().equals(appointment.getStartAt())) {
             Instant newStart = request.getPreferredAt();
             if (!newStart.isAfter(Instant.now())) {
@@ -284,12 +305,28 @@ public class AppointmentService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Selected doctor already has an appointment or cooldown at this time");
             }
 
+            if (isPatientOwner && !isStaff && appointment.getStatus() == AppointmentStatus.CONFIRMED) {
+                appointment.setStatus(AppointmentStatus.PENDING);
+                rescheduledFromConfirmedByPatient = true;
+            }
+
             appointment.setPreferredAt(newStart);
             appointment.setStartAt(newStart);
             appointment.setEndAt(newStart.plus(APPOINTMENT_DURATION));
         }
 
-        return toResponse(appointmentRepository.save(appointment));
+        Appointment saved = appointmentRepository.save(appointment);
+        if (rescheduledFromConfirmedByPatient) {
+            notificationHelper.notifyRoles(
+                    List.of(UserRole.ADMIN),
+                    null,
+                    "Appointment rescheduled",
+                    "Patient " + saved.getPatient().getName() + " rescheduled appointment #" + saved.getId()
+                            + " to " + formattedTime(saved) + " (PENDING approval).",
+                    NotificationType.APPOINTMENT
+            );
+        }
+        return toResponse(saved);
     }
 
     @Transactional
@@ -302,22 +339,84 @@ public class AppointmentService {
         boolean isStaff = currentUser.getRole() == UserRole.ADMIN || currentUser.getRole() == UserRole.RECEPTION;
         boolean isPatientOwner = appointment.getPatient().getId().equals(currentUser.getId());
 
-        if (request.getStatus() == AppointmentStatus.CANCELLED) {
+        AppointmentStatus currentStatus = appointment.getStatus();
+        AppointmentStatus nextStatus = request.getStatus();
+
+        if (nextStatus == AppointmentStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot manually set appointment status to PENDING");
+        } else if (nextStatus == AppointmentStatus.CONFIRMED) {
+            if (!isStaff && !isAssignedDoctor) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only doctor or staff can approve an appointment");
+            }
+            if (currentStatus != AppointmentStatus.PENDING) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only pending appointments can be approved");
+            }
+        } else if (nextStatus == AppointmentStatus.REJECTED) {
+            if (!isStaff && !isAssignedDoctor) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only doctor or staff can reject an appointment");
+            }
+            if (currentStatus != AppointmentStatus.PENDING) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only pending appointments can be rejected");
+            }
+        } else if (nextStatus == AppointmentStatus.CANCELLED) {
             if (!isPatientOwner && !isStaff && !isAssignedDoctor) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to cancel this appointment");
             }
-        } else if (request.getStatus() == AppointmentStatus.COMPLETED) {
+            if (currentStatus != AppointmentStatus.PENDING && currentStatus != AppointmentStatus.CONFIRMED) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only pending or confirmed appointments can be cancelled");
+            }
+        } else if (nextStatus == AppointmentStatus.COMPLETED) {
             if (!isAssignedDoctor && !isStaff) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only doctor or staff can complete an appointment");
             }
+            if (currentStatus != AppointmentStatus.CONFIRMED) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only confirmed appointments can be completed");
+            }
         }
 
-        appointment.setStatus(request.getStatus());
+        appointment.setStatus(nextStatus);
         if (request.getCancellationReason() != null) {
             appointment.setCancellationReason(request.getCancellationReason());
         }
 
-        return toResponse(appointmentRepository.save(appointment));
+        Appointment saved = appointmentRepository.save(appointment);
+
+        switch (nextStatus) {
+            case CONFIRMED -> {
+                notificationHelper.notifyUser(
+                        saved.getPatient().getId(),
+                        "Appointment approved",
+                        "Your appointment" + targetLabel(saved) + " on " + formattedTime(saved) + " has been confirmed.",
+                        NotificationType.APPOINTMENT
+                );
+                if (saved.getDoctor() != null && !saved.getDoctor().getId().equals(currentUser.getId())) {
+                    notificationHelper.notifyUser(
+                            saved.getDoctor().getId(),
+                            "Appointment confirmed",
+                            "Appointment #" + saved.getId() + " with " + saved.getPatient().getName()
+                                    + " on " + formattedTime(saved) + " is confirmed.",
+                            NotificationType.APPOINTMENT
+                    );
+                }
+            }
+            case REJECTED -> notificationHelper.notifyUser(
+                    saved.getPatient().getId(),
+                    "Appointment rejected",
+                    "Your appointment" + targetLabel(saved) + " on " + formattedTime(saved)
+                            + " was rejected." + reasonSuffix(saved.getCancellationReason()),
+                    NotificationType.APPOINTMENT
+            );
+            case CANCELLED -> notifyCancellationOtherParties(saved, currentUser);
+            case COMPLETED -> notificationHelper.notifyUser(
+                    saved.getPatient().getId(),
+                    "Appointment completed",
+                    "Your appointment" + targetLabel(saved) + " has been completed.",
+                    NotificationType.APPOINTMENT
+            );
+            case PENDING -> {}
+        }
+
+        return toResponse(saved);
     }
 
     @Transactional
@@ -333,14 +432,17 @@ public class AppointmentService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not allowed to cancel this appointment");
         }
 
-        if (appointment.getStatus() != AppointmentStatus.CONFIRMED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only confirmed appointments can be cancelled");
+        if (appointment.getStatus() != AppointmentStatus.CONFIRMED
+                && appointment.getStatus() != AppointmentStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only pending or confirmed appointments can be cancelled");
         }
 
         appointment.setStatus(AppointmentStatus.CANCELLED);
         appointment.setCancellationReason(cancellationReason);
 
-        return toResponse(appointmentRepository.save(appointment));
+        Appointment saved = appointmentRepository.save(appointment);
+        notifyCancellationOtherParties(saved, currentUser);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -446,6 +548,9 @@ public class AppointmentService {
         LocalDateTime now = LocalDateTime.now(zone);
 
         for (DoctorSchedule schedule : schedules) {
+            if (schedule.isOnCall() || schedule.getStartTime() == null || schedule.getEndTime() == null) {
+                continue;
+            }
             if (!isScheduleValidOnDate(schedule, date)) {
                 continue;
             }
@@ -469,6 +574,54 @@ public class AppointmentService {
         }
 
         return new DoctorAvailabilityResponse(doctorId, doctor.getName(), date, zone.getId(), availableSlots);
+    }
+
+    private void notifyCancellationOtherParties(Appointment saved, User actor) {
+        String reason = reasonSuffix(saved.getCancellationReason());
+        if (!saved.getPatient().getId().equals(actor.getId())) {
+            notificationHelper.notifyUser(
+                    saved.getPatient().getId(),
+                    "Appointment cancelled",
+                    "Your appointment" + targetLabel(saved) + " on " + formattedTime(saved) + " was cancelled." + reason,
+                    NotificationType.APPOINTMENT
+            );
+        }
+        if (saved.getDoctor() != null && !saved.getDoctor().getId().equals(actor.getId())) {
+            notificationHelper.notifyUser(
+                    saved.getDoctor().getId(),
+                    "Appointment cancelled",
+                    "Appointment #" + saved.getId() + " with " + saved.getPatient().getName()
+                            + " on " + formattedTime(saved) + " was cancelled." + reason,
+                    NotificationType.APPOINTMENT
+            );
+        }
+        notificationHelper.notifyRoles(
+                List.of(UserRole.ADMIN),
+                actor.getId(),
+                "Appointment cancelled",
+                "Appointment #" + saved.getId() + " (" + saved.getPatient().getName() + ") on "
+                        + formattedTime(saved) + " was cancelled." + reason,
+                NotificationType.APPOINTMENT
+        );
+    }
+
+    private String targetLabel(Appointment appointment) {
+        if (appointment.getDoctor() != null) {
+            return " with Dr. " + appointment.getDoctor().getName();
+        }
+        if (appointment.getService() != null) {
+            return " for " + appointment.getService().getName();
+        }
+        return "";
+    }
+
+    private String formattedTime(Appointment appointment) {
+        ZoneId zone = resolveZone(appointment.getPatientTimeZone());
+        return LocalDateTime.ofInstant(appointment.getStartAt(), zone).format(DISPLAY_FORMAT);
+    }
+
+    private static String reasonSuffix(String reason) {
+        return (reason == null || reason.isBlank()) ? "" : " Reason: " + reason.trim();
     }
 
     private AppointmentResponse toResponse(Appointment appointment) {

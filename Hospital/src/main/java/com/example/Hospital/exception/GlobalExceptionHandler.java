@@ -93,6 +93,12 @@ public class GlobalExceptionHandler {
         return buildError(HttpStatus.CONFLICT, "Operation violates database constraints or conflict occurred.");
     }
 
+    @ExceptionHandler(OtpDeliveryException.class)
+    public ResponseEntity<Map<String, Object>> handleOtpDelivery(OtpDeliveryException e) {
+        log.error("OTP delivery failed: {}", e.getMessage(), e);
+        return buildError(HttpStatus.BAD_GATEWAY, e.getMessage());
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalState(IllegalStateException e) {
         log.warn("Illegal state: {}", e.getMessage(), e);

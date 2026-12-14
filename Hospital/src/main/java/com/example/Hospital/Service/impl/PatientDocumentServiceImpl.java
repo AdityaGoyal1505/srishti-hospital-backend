@@ -2,15 +2,21 @@ package com.example.Hospital.Service.impl;
 
 import com.example.Hospital.DTO.DocumentDownloadDTO;
 import com.example.Hospital.DTO.PatientDocumentResponseDTO;
+import com.example.Hospital.model.Appointment;
 import com.example.Hospital.model.PatientDocument;
+import com.example.Hospital.model.enums.AppointmentStatus;
 import com.example.Hospital.model.enums.DocumentType;
+import com.example.Hospital.model.enums.NotificationType;
 import com.example.Hospital.exception.ResourceNotFoundException;
 import com.example.Hospital.exception.StorageException;
+import com.example.Hospital.Repository.AppointmentRepository;
 import com.example.Hospital.Repository.PatientDocumentRepository;
 import com.example.Hospital.Service.FileStorageService;
+import com.example.Hospital.Service.NotificationHelper;
 import com.example.Hospital.Service.PatientDocumentService;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -26,6 +32,8 @@ public class PatientDocumentServiceImpl implements PatientDocumentService {
 
     private final PatientDocumentRepository documentRepository;
     private final FileStorageService fileStorageService;
+    private final AppointmentRepository appointmentRepository;
+    private final NotificationHelper notificationHelper;
 
     @Value("${app.documents.max-size-bytes}")
     private long maxSizeBytes;
@@ -151,7 +159,30 @@ public class PatientDocumentServiceImpl implements PatientDocumentService {
         document.setFileSize(file.getSize());
 
         try {
-            return toResponse(documentRepository.save(document));
+            PatientDocument saved = documentRepository.save(document);
+            if (!uploadedById.equals(patientId)) {
+                notificationHelper.notifyUser(
+                        patientId,
+                        "New document uploaded",
+                        "A " + documentType + " document (" + saved.getOriginalFilename() + ") was uploaded to your profile.",
+                        NotificationType.DOCUMENT
+                );
+            } else {
+                appointmentRepository
+                        .findByPatient_IdAndStatusIn(patientId, Set.of(AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED))
+                        .stream()
+                        .map(Appointment::getDoctor)
+                        .filter(d -> d != null)
+                        .map(d -> d.getId())
+                        .distinct()
+                        .forEach(doctorId -> notificationHelper.notifyUser(
+                                doctorId,
+                                "Patient document uploaded",
+                                "A patient uploaded a " + documentType + " document (" + saved.getOriginalFilename() + ").",
+                                NotificationType.DOCUMENT
+                        ));
+            }
+            return toResponse(saved);
         } catch (RuntimeException e) {
             fileStorageService.delete(key);
             throw e;
@@ -203,8 +234,16 @@ public class PatientDocumentServiceImpl implements PatientDocumentService {
     public void delete(Long id) {
         PatientDocument document = documentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found with id " + id));
+        Long patientId = document.getPatientId();
+        String filename = document.getOriginalFilename();
         fileStorageService.delete(document.getFilePath());
         documentRepository.delete(document);
+        notificationHelper.notifyUser(
+                patientId,
+                "Document deleted",
+                "Your document (" + filename + ") was deleted.",
+                NotificationType.DOCUMENT
+        );
     }
 }
 
