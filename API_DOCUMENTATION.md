@@ -26,10 +26,13 @@
 18. [Patient Documents & Digital Prescriptions (`/api/patients/{patientId}/documents` & `/api/documents`)](#18-patient-documents--digital-prescriptions)
 19. [Push Notifications & Device Token Endpoints (`/api/devices` & `/api/notifications`)](#19-push-notifications--device-token-endpoints)
 20. [Frequently Asked Questions - FAQ Endpoints (`/api/faqs`)](#20-frequently-asked-questions---faq-endpoints)
-21. [Package Enquiry & Reception REST Integration Flow](#21-package-enquiry--reception-rest-integration-flow)
-22. [Pharmacy, Prescription & Order Fulfillment Flow](#22-pharmacy-prescription--order-fulfillment-flow)
-23. [Standard Error Formats](#23-standard-error-formats)
-24. [Production Environment Configuration & Deployment](#24-production-environment-configuration--deployment)
+21. [Home Nursing Services & Requests (`/api/home-nursing-services` & `/api/home-nursing-requests`)](#21-home-nursing-services--requests)
+22. [Blogs Endpoints (`/api/blogs`)](#22-blogs-endpoints)
+23. [Patient Stories Endpoints (`/api/patient-stories`)](#23-patient-stories-endpoints)
+24. [Package Enquiry & Reception REST Integration Flow](#24-package-enquiry--reception-rest-integration-flow)
+25. [Pharmacy, Prescription & Order Fulfillment Flow](#25-pharmacy-prescription--order-fulfillment-flow)
+26. [Standard Error Formats](#26-standard-error-formats)
+27. [Production Environment Configuration & Deployment](#27-production-environment-configuration--deployment)
 
 ---
 
@@ -798,10 +801,12 @@ Requires `Authorization: Bearer <token>`.
 * **Method**: `POST`
 * **Path**: `/api/doctor-schedules`
 * **Access**: `ADMIN`, `RECEPTION`
+* **On-Call Rule**: Set `"onCall": true` if the doctor is on-call with no fixed schedule (`dayOfWeek`, `startTime`, `endTime` become optional and are stored as `null`). When `"onCall": false` (default), `dayOfWeek`, `startTime`, and `endTime` are required.
 * **Request Body**:
 ```json
 {
   "doctorId": 5,
+  "onCall": false,
   "dayOfWeek": "MONDAY",
   "startTime": "09:00:00",
   "endTime": "13:00:00",
@@ -817,6 +822,7 @@ Requires `Authorization: Bearer <token>`.
   "id": 1,
   "doctorId": 5,
   "doctorName": "Dr. Sarah Jenkins",
+  "onCall": false,
   "dayOfWeek": "MONDAY",
   "startTime": "09:00:00",
   "endTime": "13:00:00",
@@ -844,9 +850,11 @@ Requires `Authorization: Bearer <token>`.
 * **Method**: `PUT`
 * **Path**: `/api/doctor-schedules/{id}`
 * **Access**: `ADMIN`, `RECEPTION`
+* **Behavior**: Any upcoming `PENDING` or `CONFIRMED` appointments that are no longer covered after the update (e.g. due to new `leaveDates`, `blockedDates`, or changed hours) automatically trigger an `APPOINTMENT` notification to the affected patients.
 * **Request Body**:
 ```json
 {
+  "onCall": false,
   "dayOfWeek": "MONDAY",
   "startTime": "09:30:00",
   "endTime": "13:30:00",
@@ -860,10 +868,20 @@ Requires `Authorization: Bearer <token>`.
 
 ---
 
-### 9.4 Delete Schedule
+### 9.4 Toggle Schedule Status
+* **Method**: `PATCH`
+* **Path**: `/api/doctor-schedules/{id}/status?active=false`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Behavior**: Deactivating a schedule notifies patients whose upcoming `PENDING` or `CONFIRMED` appointments are no longer covered.
+* **Response `200 OK`**: Updated schedule object.
+
+---
+
+### 9.5 Delete Schedule
 * **Method**: `DELETE`
 * **Path**: `/api/doctor-schedules/{id}`
 * **Access**: `ADMIN`, `RECEPTION`
+* **Behavior**: Notifies patients whose upcoming `PENDING` or `CONFIRMED` appointments are no longer covered.
 * **Response**: `204 No Content`
 
 ---
@@ -968,7 +986,7 @@ Returns available 15-minute booking slots considering doctor schedules, leave da
   "startAt": "2026-11-02T03:30:00Z",
   "endAt": "2026-11-02T03:45:00Z",
   "patientTimeZone": "Asia/Kolkata",
-  "status": "CONFIRMED",
+  "status": "PENDING",
   "reason": "Chest tightness and palpitations",
   "collectionType": null,
   "collectionAddress": null,
@@ -993,7 +1011,7 @@ Returns available 15-minute booking slots considering doctor schedules, leave da
   "startAt": "2026-11-02T04:00:00Z",
   "endAt": "2026-11-02T04:15:00Z",
   "patientTimeZone": "Asia/Kolkata",
-  "status": "CONFIRMED",
+  "status": "PENDING",
   "reason": "Routine Blood Sugar Fasting Test",
   "collectionType": "HOME",
   "collectionAddress": "Flat 4B, Greenview Towers, Park Road",
@@ -1024,7 +1042,7 @@ Returns available 15-minute booking slots considering doctor schedules, leave da
 ### 10.5 List Hospital Appointments (Staff)
 * **Method**: `GET`
 * **Path**: `/api/appointments`
-* **Query Parameters** (optional): `status=CONFIRMED` (`CONFIRMED`, `CANCELLED`, `COMPLETED`)
+* **Query Parameters** (optional): `status=PENDING` (`PENDING`, `CONFIRMED`, `REJECTED`, `CANCELLED`, `COMPLETED`)
 * **Access**: `ADMIN`, `RECEPTION`
 * **Response `200 OK`**: Array of appointment objects across the hospital.
 
@@ -1042,6 +1060,7 @@ Returns available 15-minute booking slots considering doctor schedules, leave da
 * **Method**: `PUT`
 * **Path**: `/api/appointments/{id}`
 * **Access**: Patient Owner, `ADMIN`, `RECEPTION`
+* **Behavior**: Only `PENDING` or `CONFIRMED` appointments can be updated. If a patient changes `preferredAt` on a `CONFIRMED` appointment, the status resets to `PENDING` and admins are notified.
 * **Request Body**:
 ```json
 {
@@ -1056,14 +1075,19 @@ Returns available 15-minute booking slots considering doctor schedules, leave da
 
 ---
 
-### 10.8 Update Appointment Status (e.g., Complete Consultation)
+### 10.8 Update Appointment Status (Approve / Reject / Complete / Cancel)
 * **Method**: `PATCH`
 * **Path**: `/api/appointments/{id}/status`
-* **Access**: Assigned Doctor, `ADMIN`, `RECEPTION`
+* **Access**: Assigned Doctor, `ADMIN`, `RECEPTION` (and Patient Owner for `CANCELLED`)
+* **Allowed Transitions**:
+  * `PENDING` → `CONFIRMED` (Approve — notifies patient and doctor)
+  * `PENDING` → `REJECTED` (Reject — notifies patient with `cancellationReason`)
+  * `PENDING` / `CONFIRMED` → `CANCELLED` (Cancel — notifies the other parties)
+  * `CONFIRMED` → `COMPLETED` (Complete — notifies patient)
 * **Request Body**:
 ```json
 {
-  "status": "COMPLETED",
+  "status": "CONFIRMED",
   "cancellationReason": null
 }
 ```
@@ -1911,7 +1935,303 @@ Manages public and administrative FAQ sections with categories, instant search, 
 
 ---
 
-## 21. Package Enquiry & Reception REST Integration Flow
+## 21. Home Nursing Services & Requests (`/api/home-nursing-services` & `/api/home-nursing-requests`)
+
+Manages home nursing care services (cards displayed to users) and patient home-visit service requests.
+
+### 21.1 List Home Nursing Services (Public)
+* **Method**: `GET`
+* **Path**: `/api/home-nursing-services`
+* **Query Parameters**: `activeOnly` (boolean, optional, default `true`)
+* **Access**: Public
+* **Response `200 OK`**:
+```json
+[
+  {
+    "id": 1,
+    "name": "Nurse visits",
+    "description": "A trained nurse at your home for routine care.",
+    "price": 750.00,
+    "active": true,
+    "createdAt": "2026-12-13T06:45:00Z",
+    "updatedAt": "2026-12-13T06:45:00Z"
+  }
+]
+```
+
+### 21.2 Get Home Nursing Service by ID (Public)
+* **Method**: `GET`
+* **Path**: `/api/home-nursing-services/{id}`
+* **Access**: Public
+* **Response `200 OK`**: Single `HomeNursingServiceResponse`.
+
+### 21.3 Create Home Nursing Service
+* **Method**: `POST`
+* **Path**: `/api/home-nursing-services`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Request Body**:
+```json
+{
+  "name": "Nurse visits",
+  "description": "A trained nurse at your home for routine care.",
+  "price": 750.00
+}
+```
+* **Response `201 Created`**: `HomeNursingServiceResponse`.
+
+### 21.4 Update Home Nursing Service
+* **Method**: `PUT`
+* **Path**: `/api/home-nursing-services/{id}`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Request Body**: (Same structure as Create)
+* **Response `200 OK`**: Updated `HomeNursingServiceResponse`.
+
+### 21.5 Toggle Home Nursing Service Status
+* **Method**: `PATCH`
+* **Path**: `/api/home-nursing-services/{id}/status?active=false`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Response `200 OK`**: Updated `HomeNursingServiceResponse`.
+
+### 21.6 Delete Home Nursing Service
+* **Method**: `DELETE`
+* **Path**: `/api/home-nursing-services/{id}`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Response**: `204 No Content`
+
+### 21.7 Request a Home Nursing Service
+* **Method**: `POST`
+* **Path**: `/api/home-nursing-requests`
+* **Access**: Authenticated User (`Bearer <token>`)
+* **Behavior**: Always creates the request with `status: "PENDING"` using the logged-in user from the JWT token, and notifies active `ADMIN` users.
+* **Request Body**:
+```json
+{
+  "serviceId": 1,
+  "address": "House 42, Sector 14, Gurugram",
+  "preferredDate": "2026-12-15",
+  "preferredTimeSlot": "MORNING"
+}
+```
+* **Response `201 Created`**:
+```json
+{
+  "id": 10,
+  "service": {
+    "id": 1,
+    "name": "Nurse visits",
+    "price": 750.00
+  },
+  "user": {
+    "id": 12,
+    "name": "Ananya Gupta",
+    "phone": "+919876543210",
+    "email": "ananya@example.com"
+  },
+  "address": "House 42, Sector 14, Gurugram",
+  "preferredDate": "2026-12-15",
+  "preferredTimeSlot": "MORNING",
+  "status": "PENDING",
+  "createdAt": "2026-12-13T06:45:00Z",
+  "updatedAt": "2026-12-13T06:45:00Z"
+}
+```
+
+### 21.8 Get My Home Nursing Requests
+* **Method**: `GET`
+* **Path**: `/api/home-nursing-requests/my`
+* **Access**: Authenticated User
+* **Response `200 OK`**: Array of `HomeNursingRequestResponse` (newest first).
+
+### 21.9 List All Home Nursing Requests (Staff)
+* **Method**: `GET`
+* **Path**: `/api/home-nursing-requests`
+* **Query Parameters**: `status` (optional: `PENDING`, `CONFIRMED`, `COMPLETED`, `CANCELLED`), `page`, `size`, `sort`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Response `200 OK`**: `Page<HomeNursingRequestResponse>`.
+
+### 21.10 Get Home Nursing Request by ID
+* **Method**: `GET`
+* **Path**: `/api/home-nursing-requests/{id}`
+* **Access**: Request Owner, `ADMIN`, `RECEPTION`
+* **Response `200 OK`**: `HomeNursingRequestResponse`.
+
+### 21.11 Update Home Nursing Request Status
+* **Method**: `PATCH`
+* **Path**: `/api/home-nursing-requests/{id}/status`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Allowed Transitions**: `PENDING` → `CONFIRMED | CANCELLED`, `CONFIRMED` → `COMPLETED | CANCELLED` (notifies the requesting user).
+* **Request Body**:
+```json
+{
+  "status": "CONFIRMED"
+}
+```
+* **Response `200 OK`**: Updated `HomeNursingRequestResponse`.
+
+### 21.12 Delete Home Nursing Request
+* **Method**: `DELETE`
+* **Path**: `/api/home-nursing-requests/{id}`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Response**: `204 No Content`
+
+---
+
+## 22. Blogs Endpoints (`/api/blogs`)
+
+Manages hospital health articles and blog posts.
+
+### 22.1 List Blogs (Public)
+* **Method**: `GET`
+* **Path**: `/api/blogs`
+* **Query Parameters** (optional):
+  * `activeOnly`: boolean (default `true`; `activeOnly=false` is honoured only for `ADMIN`)
+  * `category`: string (case-insensitive filter)
+  * `page`: integer (default `0`)
+  * `size`: integer (default `20`, max `100`)
+* **Access**: Public
+* **Response `200 OK`**: `Page<BlogSummaryResponse>` (newest first, omits `body`):
+```json
+{
+  "content": [
+    {
+      "id": 1,
+      "slug": "managing-seasonal-allergies",
+      "title": "Managing Seasonal Allergies",
+      "excerpt": "Practical tips from our pulmonology team on preventing and treating seasonal allergies.",
+      "category": "Respiratory Health",
+      "imageUrl": "https://example.com/images/allergies.jpg",
+      "author": "Dr. Sarah Jenkins",
+      "publishedAt": "2026-12-10T09:00:00Z",
+      "readMinutes": 5,
+      "active": true
+    }
+  ]
+}
+```
+
+### 22.2 Get Blog by Slug (Public)
+* **Method**: `GET`
+* **Path**: `/api/blogs/{slug}`
+* **Access**: Public (inactive blogs return `404` for non-admin callers)
+* **Response `200 OK`**: `BlogResponse` (includes full `body`).
+
+### 22.3 Create Blog
+* **Method**: `POST`
+* **Path**: `/api/blogs`
+* **Access**: `ADMIN`
+* **Request Body** (`slug` is optional and auto-generated from `title` if omitted; `publishedAt` defaults to now; `active` defaults to `true`):
+```json
+{
+  "slug": "managing-seasonal-allergies",
+  "title": "Managing Seasonal Allergies",
+  "excerpt": "Practical tips from our pulmonology team on preventing and treating seasonal allergies.",
+  "category": "Respiratory Health",
+  "imageUrl": "https://example.com/images/allergies.jpg",
+  "author": "Dr. Sarah Jenkins",
+  "publishedAt": "2026-12-10T09:00:00Z",
+  "readMinutes": 5,
+  "body": "Full markdown or HTML article content...",
+  "active": true
+}
+```
+* **Response `201 Created`**: `BlogResponse`.
+
+### 22.4 Update Blog
+* **Method**: `PUT`
+* **Path**: `/api/blogs/{id}`
+* **Access**: `ADMIN`
+* **Request Body**: Same fields as Create except `slug` (slug never changes after creation; `publishedAt` and `active` keep their old values if omitted).
+* **Response `200 OK`**: Updated `BlogResponse`.
+
+### 22.5 Delete Blog
+* **Method**: `DELETE`
+* **Path**: `/api/blogs/{id}`
+* **Access**: `ADMIN`
+* **Response**: `204 No Content`
+
+---
+
+## 23. Patient Stories Endpoints (`/api/patient-stories`)
+
+Manages consented patient video stories/testimonials.
+
+### 23.1 List Patient Stories (Public)
+* **Method**: `GET`
+* **Path**: `/api/patient-stories`
+* **Query Parameters** (optional):
+  * `activeOnly`: boolean (default `true`; `activeOnly=false` is honoured only for `ADMIN`. Visitors only receive stories where both `active=true` and `consentGiven=true`)
+  * `departmentId`: number
+  * `page`: integer (default `0`)
+  * `size`: integer (default `100`, max `100`)
+* **Access**: Public
+* **Response `200 OK`**: `Page<PatientStoryResponse>` (ordered by `displayOrder ASC, id ASC`):
+```json
+{
+  "content": [
+    {
+      "id": 1,
+      "patientName": "Rohan Mehta",
+      "treatment": "Arthroscopic Knee Surgery",
+      "departmentId": 5,
+      "departmentName": "ORTHOPAEDICS",
+      "quote": "I was walking comfortably within two weeks.",
+      "posterUrl": "https://example.com/posters/rohan.jpg",
+      "videoUrl": "https://example.com/videos/rohan.mp4",
+      "durationSeconds": 95,
+      "consentGiven": true,
+      "displayOrder": 1,
+      "active": true,
+      "publishedAt": "2026-12-10T09:00:00Z"
+    }
+  ]
+}
+```
+
+### 23.2 Get Patient Story by ID (Public)
+* **Method**: `GET`
+* **Path**: `/api/patient-stories/{id}`
+* **Access**: Public (stories that are inactive or lack `consentGiven` return `404` for non-admin callers)
+* **Response `200 OK`**: `PatientStoryResponse`.
+
+### 23.3 Create Patient Story
+* **Method**: `POST`
+* **Path**: `/api/patient-stories`
+* **Access**: `ADMIN`
+* **Request Body** (`posterUrl` and `videoUrl` must be `https://` URLs; `departmentName` is required unless `departmentId` is provided):
+```json
+{
+  "patientName": "Rohan Mehta",
+  "treatment": "Arthroscopic Knee Surgery",
+  "departmentId": 5,
+  "departmentName": null,
+  "quote": "I was walking comfortably within two weeks.",
+  "posterUrl": "https://example.com/posters/rohan.jpg",
+  "videoUrl": "https://example.com/videos/rohan.mp4",
+  "durationSeconds": 95,
+  "consentGiven": true,
+  "displayOrder": 1,
+  "active": true,
+  "publishedAt": "2026-12-10T09:00:00Z"
+}
+```
+* **Response `201 Created`**: `PatientStoryResponse`.
+
+### 23.4 Update Patient Story
+* **Method**: `PUT`
+* **Path**: `/api/patient-stories/{id}`
+* **Access**: `ADMIN`
+* **Request Body**: (Same structure as Create)
+* **Response `200 OK`**: Updated `PatientStoryResponse`.
+
+### 23.5 Delete Patient Story
+* **Method**: `DELETE`
+* **Path**: `/api/patient-stories/{id}`
+* **Access**: `ADMIN`
+* **Response**: `204 No Content`
+
+---
+
+## 24. Package Enquiry & Reception REST Integration Flow
 
 ```
                       [ USER / PATIENT FLOW ]
@@ -1961,7 +2281,7 @@ Manages public and administrative FAQ sections with categories, instant search, 
 
 ---
 
-## 22. Pharmacy, Prescription & Order Fulfillment Flow
+## 25. Pharmacy, Prescription & Order Fulfillment Flow
 
 ```
                       [ PATIENT PHARMACY ORDER FLOW ]
@@ -2009,9 +2329,9 @@ Manages public and administrative FAQ sections with categories, instant search, 
 
 ---
 
-## 23. Standard Error Formats
+## 26. Standard Error Formats
 
-### 23.1 Validation Failure (`400 Bad Request`)
+### 26.1 Validation Failure (`400 Bad Request`)
 ```json
 {
   "timestamp": "2026-10-29T10:00:00.123Z",
@@ -2024,7 +2344,7 @@ Manages public and administrative FAQ sections with categories, instant search, 
 }
 ```
 
-### 23.2 Resource Not Found (`404 Not Found`)
+### 26.2 Resource Not Found (`404 Not Found`)
 ```json
 {
   "timestamp": "2026-10-29T10:00:00.123Z",
@@ -2033,7 +2353,7 @@ Manages public and administrative FAQ sections with categories, instant search, 
 }
 ```
 
-### 23.3 Conflict / Duplicate (`409 Conflict`)
+### 26.3 Conflict / Duplicate (`409 Conflict`)
 ```json
 {
   "timestamp": "2026-10-29T10:00:00.123Z",
@@ -2042,7 +2362,7 @@ Manages public and administrative FAQ sections with categories, instant search, 
 }
 ```
 
-### 23.4 Unauthorized / Forbidden (`401` / `403`)
+### 26.4 Unauthorized / Forbidden (`401` / `403`)
 ```json
 {
   "timestamp": "2026-10-29T10:00:00.123Z",
@@ -2051,16 +2371,27 @@ Manages public and administrative FAQ sections with categories, instant search, 
 }
 ```
 
+### 26.5 OTP Provider Error (`502 Bad Gateway`)
+Returned when upstream SMS/WhatsApp OTP delivery fails (`OtpDeliveryException`):
+```json
+{
+  "timestamp": "2026-12-14T10:00:00.123Z",
+  "status": 502,
+  "error": "Bad Gateway",
+  "message": "Unable to send WhatsApp verification message (provider status 500): ..."
+}
+```
+
 
 ---
 
-## 24. Production Environment Configuration & Deployment
+## 27. Production Environment Configuration & Deployment
 
 The application uses an environment-driven `application.properties` architecture compatible with standard 12-factor cloud deployment (Docker, Kubernetes, AWS, Heroku, Render). All hardcoded values have fallback defaults for local development while allowing full production configuration via environment variables or `.env` files.
 
 A complete reference template is available in the repository root as [`.env.example`](Hospital/.env.example).
 
-### 24.1 Key Environment Variables
+### 27.1 Key Environment Variables
 
 | Variable | Description | Default (Local) | Production Recommended |
 |---|---|---|---|
@@ -2083,7 +2414,7 @@ A complete reference template is available in the repository root as [`.env.exam
 | `LOGGING_LEVEL_ROOT` | Application root logging level | `INFO` | `INFO` or `WARN` |
 | `LOGGING_LEVEL_SECURITY` | Spring Security log level (Avoid DEBUG in prod) | `INFO` | `INFO` or `WARN` |
 
-### 24.2 Profile Behavior Overview
+### 27.2 Profile Behavior Overview
 * **`local` Profile**:
   * Uses `LocalSmsSender` to log generated OTPs directly to application console for fast offline development.
   * Does not initiate external network calls to Meta WhatsApp APIs.
