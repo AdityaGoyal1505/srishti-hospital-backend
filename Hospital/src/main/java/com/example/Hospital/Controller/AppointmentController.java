@@ -72,6 +72,20 @@ public class AppointmentController {
         return appointmentService.updateAppointmentStatus(id, request);
     }
 
+    // Admin only: approve a pending appointment request.
+    @PatchMapping("/{id}/approve")
+    @PreAuthorize("hasRole('ADMIN')")
+    public AppointmentResponse approveAppointment(@PathVariable Long id) {
+        return appointmentService.approveAppointment(id);
+    }
+
+    // Admin only: reject a pending appointment request, with an optional reason.
+    @PatchMapping("/{id}/reject")
+    @PreAuthorize("hasRole('ADMIN')")
+    public AppointmentResponse rejectAppointment(@PathVariable Long id, @RequestParam(required = false) @Size(max = 5000) String reason) {
+        return appointmentService.rejectAppointment(id, reason);
+    }
+
     @PatchMapping("/{id}/cancel")
     @PreAuthorize("isAuthenticated()")
     public AppointmentResponse cancelAppointment(@PathVariable Long id, @RequestParam(required = false) @Size(max = 5000) String reason) {

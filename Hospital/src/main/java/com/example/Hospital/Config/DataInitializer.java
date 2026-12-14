@@ -37,6 +37,28 @@ public class DataInitializer {
                 log.debug("Note on departments column update: {}", e.getMessage());
             }
 
+            // Appointment statuses now include PENDING and REJECTED. Older databases may have a check on
+            // the status column that only knows the old values, so any such check is removed here.
+            // The application already validates the status values.
+            try {
+                jdbcTemplate.execute("""
+                        DO $$
+                        DECLARE r record;
+                        BEGIN
+                            FOR r IN SELECT conname FROM pg_constraint
+                                     WHERE conrelid = 'appointments'::regclass
+                                       AND contype = 'c'
+                                       AND pg_get_constraintdef(oid) ILIKE '%status%'
+                            LOOP
+                                EXECUTE format('ALTER TABLE appointments DROP CONSTRAINT %I', r.conname);
+                            END LOOP;
+                        END $$;
+                        """);
+                log.info("Appointment status check constraint is up to date");
+            } catch (Exception e) {
+                log.debug("Note on appointment status constraint update: {}", e.getMessage());
+            }
+
             // Seed Initial Departments
             for (DepartmentType type : DepartmentType.values()) {
                 if (!departmentRepository.existsByName(type)) {

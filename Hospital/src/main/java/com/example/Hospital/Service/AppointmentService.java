@@ -37,7 +37,9 @@ public class AppointmentService {
     private static final Duration APPOINTMENT_DURATION = Duration.ofMinutes(SLOT_MINUTES);
     private static final Duration COOLDOWN = Duration.ZERO;
     private static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Kolkata");
-    private static final Set<AppointmentStatus> BLOCKING_STATUSES = Set.of(AppointmentStatus.CONFIRMED, AppointmentStatus.COMPLETED);
+    private static final Set<AppointmentStatus> BLOCKING_STATUSES = Set.of(AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED, AppointmentStatus.COMPLETED);
+    // Doctors only see appointments the admin has already approved.
+    private static final Set<AppointmentStatus> DOCTOR_HIDDEN_STATUSES = Set.of(AppointmentStatus.PENDING, AppointmentStatus.REJECTED);
     private static final int DEFAULT_MAX_SERVICE_CONCURRENT_CAPACITY = 5;
 
     private final AppointmentRepository appointmentRepository;
@@ -177,7 +179,7 @@ public class AppointmentService {
         appointment.setReason(request.getReason());
         appointment.setCollectionType(request.getCollectionType());
         appointment.setCollectionAddress(request.getCollectionAddress());
-        appointment.setStatus(AppointmentStatus.CONFIRMED);
+        appointment.setStatus(AppointmentStatus.PENDING);
 
         return toResponse(appointmentRepository.save(appointment));
     }
@@ -203,6 +205,7 @@ public class AppointmentService {
         return appointmentRepository
                 .findByDoctor_IdOrderByStartAtAsc(doctor.getId())
                 .stream()
+                .filter(a -> !DOCTOR_HIDDEN_STATUSES.contains(a.getStatus()))
                 .map(this::toResponse)
                 .toList();
     }
@@ -223,7 +226,7 @@ public class AppointmentService {
 
         User currentUser = getAuthenticatedUser();
         boolean isPatientOwner = appointment.getPatient().getId().equals(currentUser.getId());
-        boolean isAssignedDoctor = appointment.getDoctor() != null && appointment.getDoctor().getId().equals(currentUser.getId());
+        boolean isAssignedDoctor = isAssignedDoctor(appointment, currentUser);
         boolean isStaff = currentUser.getRole() == UserRole.ADMIN || currentUser.getRole() == UserRole.RECEPTION;
 
         if (!isPatientOwner && !isAssignedDoctor && !isStaff) {
@@ -246,8 +249,9 @@ public class AppointmentService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to update this appointment");
         }
 
-        if (appointment.getStatus() != AppointmentStatus.CONFIRMED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only confirmed appointments can be updated");
+        if (appointment.getStatus() != AppointmentStatus.PENDING
+                && appointment.getStatus() != AppointmentStatus.CONFIRMED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only pending or confirmed appointments can be updated");
         }
 
         if (request.getType() != null) {
@@ -288,6 +292,11 @@ public class AppointmentService {
             appointment.setPreferredAt(newStart);
             appointment.setStartAt(newStart);
             appointment.setEndAt(newStart.plus(APPOINTMENT_DURATION));
+
+            // A patient who moves an approved appointment needs a new approval.
+            if (isPatientOwner && !isStaff && appointment.getStatus() == AppointmentStatus.CONFIRMED) {
+                appointment.setStatus(AppointmentStatus.PENDING);
+            }
         }
 
         return toResponse(appointmentRepository.save(appointment));
@@ -295,27 +304,88 @@ public class AppointmentService {
 
     @Transactional
     public AppointmentResponse updateAppointmentStatus(Long id, UpdateAppointmentStatusRequest request) {
+        AppointmentStatus newStatus = request.getStatus();
+
+        // Approving and rejecting have their own admin-only rules.
+        if (newStatus == AppointmentStatus.CONFIRMED) {
+            return approveAppointment(id);
+        }
+        if (newStatus == AppointmentStatus.REJECTED) {
+            return rejectAppointment(id, request.getCancellationReason());
+        }
+        if (newStatus == AppointmentStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An appointment cannot be moved back to pending");
+        }
+
         Appointment appointment = appointmentRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
 
         User currentUser = getAuthenticatedUser();
-        boolean isAssignedDoctor = appointment.getDoctor() != null && appointment.getDoctor().getId().equals(currentUser.getId());
+        boolean isAssignedDoctor = isAssignedDoctor(appointment, currentUser);
         boolean isStaff = currentUser.getRole() == UserRole.ADMIN || currentUser.getRole() == UserRole.RECEPTION;
         boolean isPatientOwner = appointment.getPatient().getId().equals(currentUser.getId());
 
-        if (request.getStatus() == AppointmentStatus.CANCELLED) {
+        if (newStatus == AppointmentStatus.CANCELLED) {
             if (!isPatientOwner && !isStaff && !isAssignedDoctor) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to cancel this appointment");
             }
-        } else if (request.getStatus() == AppointmentStatus.COMPLETED) {
+            if (appointment.getStatus() != AppointmentStatus.PENDING
+                    && appointment.getStatus() != AppointmentStatus.CONFIRMED) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only pending or confirmed appointments can be cancelled");
+            }
+        } else if (newStatus == AppointmentStatus.COMPLETED) {
             if (!isAssignedDoctor && !isStaff) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only doctor or staff can complete an appointment");
             }
+            if (appointment.getStatus() != AppointmentStatus.CONFIRMED) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only confirmed appointments can be completed");
+            }
         }
 
-        appointment.setStatus(request.getStatus());
+        appointment.setStatus(newStatus);
         if (request.getCancellationReason() != null) {
             appointment.setCancellationReason(request.getCancellationReason());
+        }
+
+        return toResponse(appointmentRepository.save(appointment));
+    }
+
+    // Admin approves a pending request. CONFIRMED means "approved by admin".
+    @Transactional
+    public AppointmentResponse approveAppointment(Long id) {
+        requireAdmin();
+
+        Appointment appointment = appointmentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+
+        if (appointment.getStatus() != AppointmentStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only pending appointments can be approved");
+        }
+        if (appointment.getStartAt() != null && !appointment.getStartAt().isAfter(Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "The appointment time has already passed. Please reject this request instead");
+        }
+
+        appointment.setStatus(AppointmentStatus.CONFIRMED);
+
+        return toResponse(appointmentRepository.save(appointment));
+    }
+
+    // Admin rejects a pending request. The slot becomes free again.
+    @Transactional
+    public AppointmentResponse rejectAppointment(Long id, String reason) {
+        requireAdmin();
+
+        Appointment appointment = appointmentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
+
+        if (appointment.getStatus() != AppointmentStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only pending appointments can be rejected");
+        }
+
+        appointment.setStatus(AppointmentStatus.REJECTED);
+        if (reason != null && !reason.isBlank()) {
+            appointment.setCancellationReason(reason.trim());
         }
 
         return toResponse(appointmentRepository.save(appointment));
@@ -334,8 +404,9 @@ public class AppointmentService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not allowed to cancel this appointment");
         }
 
-        if (appointment.getStatus() != AppointmentStatus.CONFIRMED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only confirmed appointments can be cancelled");
+        if (appointment.getStatus() != AppointmentStatus.PENDING
+                && appointment.getStatus() != AppointmentStatus.CONFIRMED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only pending or confirmed appointments can be cancelled");
         }
 
         appointment.setStatus(AppointmentStatus.CANCELLED);
@@ -349,6 +420,20 @@ public class AppointmentService {
         Appointment appointment = appointmentRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
         appointmentRepository.delete(appointment);
+    }
+
+    private void requireAdmin() {
+        User currentUser = getAuthenticatedUser();
+        if (currentUser.getRole() != UserRole.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only an admin can approve or reject appointments");
+        }
+    }
+
+    // A doctor is only "assigned" once the admin has approved the appointment.
+    private boolean isAssignedDoctor(Appointment appointment, User user) {
+        return appointment.getDoctor() != null
+                && appointment.getDoctor().getId().equals(user.getId())
+                && !DOCTOR_HIDDEN_STATUSES.contains(appointment.getStatus());
     }
 
     private boolean isScheduleValidOnDate(DoctorSchedule schedule, LocalDate date) {

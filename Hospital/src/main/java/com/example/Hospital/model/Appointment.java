@@ -62,7 +62,7 @@ public class Appointment {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private AppointmentStatus status = AppointmentStatus.CONFIRMED;
+    private AppointmentStatus status = AppointmentStatus.PENDING;
 
     @Column(columnDefinition = "TEXT")
     private String reason;
@@ -91,7 +91,7 @@ public class Appointment {
         updatedAt = now;
 
         if (status == null) {
-            status = AppointmentStatus.CONFIRMED;
+            status = AppointmentStatus.PENDING;
         }
     }
 
