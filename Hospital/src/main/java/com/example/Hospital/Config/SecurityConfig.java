@@ -82,6 +82,9 @@ public class SecurityConfig {
                         // FAQs: reading is public, managing is for admins only
                         .requestMatchers(HttpMethod.GET, "/api/faqs").permitAll()
                         .requestMatchers("/api/faqs/**").hasRole("ADMIN")
+                        // Blogs and patient stories: reading is public, managing is for admins only
+                        .requestMatchers(HttpMethod.GET, "/api/blogs/**", "/api/patient-stories/**").permitAll()
+                        .requestMatchers("/api/blogs/**", "/api/patient-stories/**").hasRole("ADMIN")
                         // Enquiries: anyone can send one, staff manage them,
                         // and any logged-in user can use the package enquiry calls
                         .requestMatchers(HttpMethod.POST, "/api/enquiries").permitAll()
