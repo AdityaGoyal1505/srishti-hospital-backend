@@ -33,8 +33,9 @@ import java.util.Set;
 @Service
 public class AppointmentService {
 
-    private static final Duration APPOINTMENT_DURATION = Duration.ofMinutes(15);
-    private static final Duration COOLDOWN = Duration.ofMinutes(15);
+    private static final int SLOT_MINUTES = 15;
+    private static final Duration APPOINTMENT_DURATION = Duration.ofMinutes(SLOT_MINUTES);
+    private static final Duration COOLDOWN = Duration.ZERO;
     private static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Kolkata");
     private static final Set<AppointmentStatus> BLOCKING_STATUSES = Set.of(AppointmentStatus.CONFIRMED, AppointmentStatus.COMPLETED);
     private static final int DEFAULT_MAX_SERVICE_CONCURRENT_CAPACITY = 5;
@@ -133,13 +134,13 @@ public class AppointmentService {
                     continue;
                 }
 
-                LocalTime requiredEnd = appointmentStart.plusMinutes(30);
+                LocalTime requiredEnd = appointmentStart.plusMinutes(SLOT_MINUTES);
                 if (requiredEnd.isAfter(schedule.getEndTime())) {
                     continue;
                 }
 
                 long minutesFromScheduleStart = ChronoUnit.MINUTES.between(schedule.getStartTime(), appointmentStart);
-                if (minutesFromScheduleStart < 0 || minutesFromScheduleStart % 30 != 0) {
+                if (minutesFromScheduleStart < 0 || minutesFromScheduleStart % SLOT_MINUTES != 0) {
                     continue;
                 }
 
@@ -451,9 +452,9 @@ public class AppointmentService {
             }
 
             LocalTime slotStart = schedule.getStartTime();
-            while (!slotStart.plusMinutes(30).isAfter(schedule.getEndTime())) {
+            while (!slotStart.plusMinutes(SLOT_MINUTES).isAfter(schedule.getEndTime())) {
                 LocalDateTime localStart = LocalDateTime.of(date, slotStart);
-                LocalDateTime localEnd = localStart.plusMinutes(15);
+                LocalDateTime localEnd = localStart.plusMinutes(SLOT_MINUTES);
 
                 if (localStart.isAfter(now)) {
                     Instant startInstant = localStart.atZone(zone).toInstant();
@@ -464,7 +465,7 @@ public class AppointmentService {
                                 startInstant, endInstant, slotStart.toString(), localEnd.toLocalTime().toString()));
                     }
                 }
-                slotStart = slotStart.plusMinutes(30);
+                slotStart = slotStart.plusMinutes(SLOT_MINUTES);
             }
         }
 
