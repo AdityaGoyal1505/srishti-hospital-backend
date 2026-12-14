@@ -10,10 +10,14 @@ import com.example.Hospital.model.Enquiry;
 import com.example.Hospital.model.User;
 import com.example.Hospital.model.enums.EnquiryStatus;
 import com.example.Hospital.model.enums.EnquiryType;
+import com.example.Hospital.model.enums.NotificationType;
+import com.example.Hospital.model.enums.UserRole;
 import com.example.Hospital.exception.ResourceNotFoundException;
 import com.example.Hospital.Repository.EnquiryRepository;
 import com.example.Hospital.Service.EnquiryService;
+import com.example.Hospital.Service.NotificationHelper;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -35,6 +39,7 @@ public class EnquiryServiceImpl implements EnquiryService {
 
     private final EnquiryRepository enquiryRepository;
     private final UserRepository userRepository;
+    private final NotificationHelper notificationHelper;
 
     private EnquiryResponseDTO toResponse(Enquiry enquiry) {
         EnquiryResponseDTO dto = new EnquiryResponseDTO();
@@ -104,7 +109,15 @@ public class EnquiryServiceImpl implements EnquiryService {
         enquiry.setPreferredDate(request.getPreferredDate());
         enquiry.setStatus(NEW); // a visitor can never choose the status
 
-        return toResponse(enquiryRepository.save(enquiry));
+        Enquiry saved = enquiryRepository.save(enquiry);
+        notificationHelper.notifyRoles(
+                List.of(UserRole.ADMIN, UserRole.RECEPTION),
+                null,
+                "New enquiry received",
+                "New " + saved.getEnquiryType() + " enquiry from " + saved.getPatientName() + ".",
+                NotificationType.GENERAL
+        );
+        return toResponse(saved);
     }
 
     @Override

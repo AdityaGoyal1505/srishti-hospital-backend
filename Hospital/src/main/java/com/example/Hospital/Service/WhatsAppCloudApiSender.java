@@ -1,13 +1,17 @@
 
 package com.example.Hospital.Service;
 
+import com.example.Hospital.exception.OtpDeliveryException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.Map;
 
+@Slf4j
 @Service
 @Profile("!local")
 public class WhatsAppCloudApiSender implements OtpDeliveryService {
@@ -78,9 +82,19 @@ public class WhatsAppCloudApiSender implements OtpDeliveryService {
                     .body(payload)
                     .retrieve()
                     .toBodilessEntity();
+        } catch (RestClientResponseException ex) {
+            log.error("WhatsApp OTP delivery failed for phone={}: status={}, body={}",
+                    phone, ex.getStatusCode(), ex.getResponseBodyAsString(), ex);
+            throw new OtpDeliveryException(
+                    "Unable to send WhatsApp verification message (provider status "
+                            + ex.getStatusCode().value() + "): " + ex.getResponseBodyAsString(),
+                    ex
+            );
         } catch (RuntimeException ex) {
-            throw new IllegalStateException(
-                    "Unable to send WhatsApp verification message", ex
+            log.error("WhatsApp OTP delivery failed for phone={}: {}", phone, ex.getMessage(), ex);
+            throw new OtpDeliveryException(
+                    "Unable to send WhatsApp verification message: " + ex.getMessage(),
+                    ex
             );
         }
     }

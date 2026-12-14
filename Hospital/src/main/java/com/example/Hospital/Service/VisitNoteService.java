@@ -10,6 +10,7 @@ import com.example.Hospital.model.Appointment;
 import com.example.Hospital.model.User;
 import com.example.Hospital.model.VisitNote;
 import com.example.Hospital.model.enums.AppointmentStatus;
+import com.example.Hospital.model.enums.NotificationType;
 import com.example.Hospital.model.enums.UserRole;
 
 import org.springframework.http.HttpStatus;
@@ -28,11 +29,16 @@ public class VisitNoteService {
     private final VisitNoteRepository visitNoteRepository;
     private final AppointmentRepository appointmentRepository;
     private final UserRepository userRepository;
+    private final NotificationHelper notificationHelper;
 
-    public VisitNoteService(VisitNoteRepository visitNoteRepository, AppointmentRepository appointmentRepository, UserRepository userRepository) {
+    public VisitNoteService(VisitNoteRepository visitNoteRepository,
+                            AppointmentRepository appointmentRepository,
+                            UserRepository userRepository,
+                            NotificationHelper notificationHelper) {
         this.visitNoteRepository = visitNoteRepository;
         this.appointmentRepository = appointmentRepository;
         this.userRepository = userRepository;
+        this.notificationHelper = notificationHelper;
     }
 
     @Transactional
@@ -75,6 +81,12 @@ public class VisitNoteService {
         note.setNotes(request.getNotes().trim());
 
         VisitNote saved = visitNoteRepository.save(note);
+        notificationHelper.notifyUser(
+                saved.getPatient().getId(),
+                "New visit note added",
+                "Dr. " + doctor.getName() + " added a visit note for appointment #" + appointment.getId() + ".",
+                NotificationType.APPOINTMENT
+        );
 
         return toResponse(saved);
     }
@@ -158,6 +170,12 @@ public class VisitNoteService {
         note.setNotes(request.getNotes().trim());
 
         VisitNote updated = visitNoteRepository.save(note);
+        notificationHelper.notifyUser(
+                updated.getPatient().getId(),
+                "Visit note updated",
+                "Dr. " + doctor.getName() + " updated your visit note.",
+                NotificationType.APPOINTMENT
+        );
 
         return toResponse(updated);
     }
