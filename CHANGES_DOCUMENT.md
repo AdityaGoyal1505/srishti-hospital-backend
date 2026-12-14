@@ -147,3 +147,25 @@ This document provides a comprehensive log of all architectural fixes, bug resol
   * Externalized all values using Spring Boot environment variable placeholders with development fallbacks.
   * Added HikariCP connection pool production tuning.
   * Created `.env.example` template covering server, database, JWT/HMAC secrets, and Meta WhatsApp Cloud API credentials.
+ 
+ 
+---
+
+## 6. Blogs & Patient Stories (Public Website Content)
+
+### 6.1 Blogs (`/api/blogs`)
+* Added `Blog` entity (`blogs` table), `BlogRepository`, `BlogService`, `BlogController` and request/response DTOs.
+* Public `GET` list (newest first, no body, paged) and `GET /{slug}` (full body). Admin-only `POST`, `PUT /{id}`, `DELETE /{id}`.
+* Slug is unique, lowercase, made from the title when not sent, and cannot be changed after creation.
+* Inactive blogs return `404` for visitors. `activeOnly=false` is only honoured for an ADMIN.
+
+### 6.2 Patient Stories (`/api/patient-stories`)
+* Added `PatientStory` entity (`patient_stories` table), repository, service, controller and DTOs.
+* Consent rule: a story can only be active when `consentGiven` is true, and public reads require both flags.
+* `departmentId` is optional; `departmentName` is stored as text so it can be a label such as "International patients".
+* `videoUrl` must be a YouTube link or an `https` `.mp4` link. Files are not uploaded to this server: only links are stored.
+
+### 6.3 Security and Tests
+* `SecurityConfig`: `GET /api/blogs/**` and `GET /api/patient-stories/**` are public; every other method is ADMIN only.
+* Added shared `ContentUrlValidator` for image and video links.
+* Added `BlogServiceTest` and `PatientStoryServiceTest`.

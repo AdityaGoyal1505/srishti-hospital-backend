@@ -30,6 +30,7 @@
 22. [Pharmacy, Prescription & Order Fulfillment Flow](#22-pharmacy-prescription--order-fulfillment-flow)
 23. [Standard Error Formats](#23-standard-error-formats)
 24. [Production Environment Configuration & Deployment](#24-production-environment-configuration--deployment)
+25. [Blogs & Patient Stories Endpoints (`/api/blogs`, `/api/patient-stories`)](#25-blogs--patient-stories-endpoints)
 
 ---
 
@@ -2090,3 +2091,91 @@ A complete reference template is available in the repository root as [`.env.exam
 * **`prod` Profile**:
   * Activates `WhatsAppCloudApiSender` and `WhatsAppConfig`.
   * Transmits 6-digit verification OTPs to patients over Meta WhatsApp Cloud API via HTTPS using the configured template.
+
+ 
+---
+
+## 25. Blogs & Patient Stories Endpoints
+
+Public reading for the website; creating, editing and deleting is for **ADMIN** only. Field names are camelCase. Lists are returned as a `Page` (items in `content`), the same as `/api/faqs`.
+
+### 25.1 List Blogs (Public)
+* **Method**: `GET`
+* **Path**: `/api/blogs`
+* **Query Parameters**:
+  * `activeOnly` (default `true`): only an ADMIN can get inactive blogs with `activeOnly=false`. For everyone else the list is always active only.
+  * `category` (optional): case-insensitive match.
+  * `page` (default `0`), `size` (default `20`, maximum `100`).
+* **Order**: newest `publishedAt` first.
+* **Response `200 OK`**: `Page` of blogs **without** `body`.
+
+### 25.2 Get One Blog (Public)
+* **Method**: `GET`
+* **Path**: `/api/blogs/{slug}`
+* **Response `200 OK`**: one blog with the full `body`.
+* **Response `404`**: the slug does not exist, or the blog is inactive (visitors never see inactive blogs).
+
+```json
+{
+  "id": 12,
+  "slug": "signs-it-is-time-for-a-heart-checkup",
+  "title": "5 signs it is time for a heart check-up",
+  "excerpt": "Chest discomfort is not the only warning. Here is what else to watch for.",
+  "category": "Heart health",
+  "imageUrl": "https://cdn.example.com/blogs/heart-checkup.jpg",
+  "author": "Srishti Hospital team",
+  "publishedAt": "2026-11-18T09:00:00Z",
+  "readMinutes": 4,
+  "body": "First paragraph.\n\nSecond paragraph.",
+  "active": true
+}
+```
+
+### 25.3 Create Blog (Admin)
+* **Method**: `POST`  **Path**: `/api/blogs`
+* **Request Body**: `slug` (optional, made from the title if empty; lowercase letters, numbers and hyphens), `title` (max 120), `excerpt` (max 220), `category`, `imageUrl` (full `https` URL), `author`, `publishedAt` (optional, default now), `readMinutes` (optional), `body`, `active` (optional, default `true`).
+* **Response `201 Created`**: the blog. **`409`** if the slug already exists.
+
+### 25.4 Update Blog (Admin)
+* **Method**: `PUT`  **Path**: `/api/blogs/{id}` (numeric id)
+* **Request Body**: same as create, **without `slug`**. The slug never changes after the blog is created.
+* **Response `200 OK`**: the blog.
+
+### 25.5 Delete Blog (Admin)
+* **Method**: `DELETE`  **Path**: `/api/blogs/{id}`  **Response**: `204 No Content`.
+
+### 25.6 List Patient Stories (Public)
+* **Method**: `GET`
+* **Path**: `/api/patient-stories`
+* **Query Parameters**: `activeOnly` (default `true`, same rule as blogs), `departmentId` (optional), `page` (default `0`), `size` (default `100`, maximum `100`).
+* **Order**: `displayOrder` lowest first, then `id`.
+* **Response `200 OK`**: `Page` of stories. Visitors only get stories that are active **and** have `consentGiven = true`.
+
+### 25.7 Get One Patient Story (Public)
+* **Method**: `GET`  **Path**: `/api/patient-stories/{id}`
+* **Response `404`**: missing, inactive, or no consent (for visitors).
+
+```json
+{
+  "id": 3,
+  "patientName": "Meera S.",
+  "treatment": "Knee replacement",
+  "departmentId": 4,
+  "departmentName": "Orthopaedics",
+  "quote": "The team explained every step. I never felt alone.",
+  "posterUrl": "https://cdn.example.com/stories/meera-poster.jpg",
+  "videoUrl": "https://www.youtube.com/watch?v=XXXXXXXXXXX",
+  "durationSeconds": 134,
+  "consentGiven": true,
+  "displayOrder": 1,
+  "active": true,
+  "publishedAt": "2026-11-20T09:00:00Z"
+}
+```
+
+### 25.8 Create / Update / Delete Patient Story (Admin)
+* **Create**: `POST /api/patient-stories` returns `201 Created`. **Update**: `PUT /api/patient-stories/{id}` returns `200 OK`. **Delete**: `DELETE /api/patient-stories/{id}` returns `204 No Content`.
+* **Request Body** (same for create and update): `patientName` (max 100, display name only), `treatment`, `departmentId` (optional), `departmentName` (required unless `departmentId` is given; then the department's name is used, for example `ORTHOPAEDICS` becomes "Orthopaedics"), `quote` (max 160), `posterUrl` (`https`), `videoUrl` (a YouTube link or an `https` link to an `.mp4`), `durationSeconds` (optional), `consentGiven` (required), `displayOrder` (optional), `active` (optional), `publishedAt` (optional).
+* **Consent rule**: `active` can only be `true` when `consentGiven` is `true`. Sending both `active: true` and `consentGiven: false` returns `400`. If consent is set to `false` and `active` is not sent, the story is switched off automatically.
+* **Active default**: a new story with no `active` value is inactive.
+* **Files**: the API stores links only. Upload posters and videos to Cloudinary or S3 first and send the resulting `https` URL.
