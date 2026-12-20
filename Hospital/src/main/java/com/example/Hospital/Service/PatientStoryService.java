@@ -142,9 +142,14 @@ public class PatientStoryService {
             return requested.trim();
         }
         if (department != null) {
-            // ORTHOPAEDICS -> Orthopaedics
-            String text = department.getName().name().replace('_', ' ').toLowerCase(Locale.ROOT);
-            return Character.toUpperCase(text.charAt(0)) + text.substring(1);
+            String raw = department.getName();
+            // Old style names like ORTHOPAEDICS become "Orthopaedics"
+            if (raw.matches("[A-Z_]+")) {
+                String text = raw.replace('_', ' ').toLowerCase(Locale.ROOT);
+                return Character.toUpperCase(text.charAt(0)) + text.substring(1);
+            }
+            // Any other name is shown exactly as typed
+            return raw;
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "Department name is required when no department is selected");

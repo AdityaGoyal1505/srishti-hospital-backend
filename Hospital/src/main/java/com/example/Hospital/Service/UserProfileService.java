@@ -112,7 +112,7 @@ public class UserProfileService {
 
         if (user.getDepartment() != null) {
             response.setDepartmentId(user.getDepartment().getId());
-            response.setDepartmentName(user.getDepartment().getName().name());
+            response.setDepartmentName(user.getDepartment().getName());
         }
 
         return response;

@@ -1,15 +1,14 @@
-
 package com.example.Hospital.DTO.request;
 
-import com.example.Hospital.model.enums.DepartmentType;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 public record CreateDepartmentRequest(
 
-        @NotNull(message = "Department name is required")
-        DepartmentType name,
+        @NotBlank(message = "Department name is required")
+        @Size(max = 60, message = "Department name cannot exceed 60 characters")
+        String name,
 
         @Size(max = 2000, message = "Description cannot exceed 2000 characters")
         String description,

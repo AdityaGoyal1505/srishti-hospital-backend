@@ -5,12 +5,13 @@ import com.example.Hospital.DTO.request.UpdateDepartmentRequest;
 import com.example.Hospital.DTO.response.DepartmentResponse;
 import com.example.Hospital.Repository.DepartmentRepository;
 import com.example.Hospital.model.Department;
-import com.example.Hospital.model.enums.DepartmentType;
+
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -18,17 +19,20 @@ import java.util.List;
 public class DepartmentService {
 
     private final DepartmentRepository departmentRepository;
+    private final DepartmentPhotoStorage photoStorage;
 
-    public DepartmentService(DepartmentRepository departmentRepository) {
+    public DepartmentService(DepartmentRepository departmentRepository,
+                             DepartmentPhotoStorage photoStorage) {
         this.departmentRepository = departmentRepository;
+        this.photoStorage = photoStorage;
     }
 
     @Transactional
     public DepartmentResponse createDepartment(CreateDepartmentRequest request) {
 
-        DepartmentType name = request.name();
+        String name = normalizeName(request.name());
 
-        if (departmentRepository.existsByName(name)) {
+        if (departmentRepository.existsByNameIgnoreCase(name)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "A department with this name already exists"
@@ -68,9 +72,9 @@ public class DepartmentService {
             UpdateDepartmentRequest request) {
 
         Department department = findDepartment(id);
-        DepartmentType name = request.name();
+        String name = normalizeName(request.name());
 
-        departmentRepository.findByName(name)
+        departmentRepository.findByNameIgnoreCase(name)
                 .filter(existing ->
                         !existing.getId().equals(id))
                 .ifPresent(existing -> {
@@ -88,6 +92,82 @@ public class DepartmentService {
     }
 
     @Transactional
+    public DepartmentResponse createDepartmentWithImage(
+            String name,
+            String description,
+            MultipartFile file) {
+
+        name = normalizeName(name);
+
+        if (departmentRepository.existsByNameIgnoreCase(name)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A department with this name already exists"
+            );
+        }
+
+        String newUrl = null;
+        if (file != null && !file.isEmpty()) {
+            newUrl = photoStorage.publicUrl(photoStorage.save(file));
+        }
+
+        try {
+            Department department = new Department();
+            department.setName(name);
+            department.setDescription(description);
+            department.setImageUrl(newUrl);
+            department.setActive(true);
+            return toResponse(departmentRepository.saveAndFlush(department));
+        } catch (RuntimeException e) {
+            photoStorage.deleteIfManaged(newUrl);
+            throw e;
+        }
+    }
+
+    @Transactional
+    public DepartmentResponse updateDepartmentWithImage(
+            Long id,
+            String name,
+            String description,
+            MultipartFile file) {
+
+        Department department = findDepartment(id);
+
+        name = normalizeName(name);
+
+        departmentRepository.findByNameIgnoreCase(name)
+                .filter(existing -> !existing.getId().equals(id))
+                .ifPresent(existing -> {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "A department with this name already exists"
+                    );
+                });
+
+        String oldUrl = department.getImageUrl();
+        String newUrl = null;
+        if (file != null && !file.isEmpty()) {
+            newUrl = photoStorage.publicUrl(photoStorage.save(file));
+        }
+
+        try {
+            department.setName(name);
+            department.setDescription(description);
+            if (newUrl != null) {
+                department.setImageUrl(newUrl);
+            }
+            DepartmentResponse response = toResponse(departmentRepository.saveAndFlush(department));
+            if (newUrl != null) {
+                photoStorage.deleteIfManaged(oldUrl);
+            }
+            return response;
+        } catch (RuntimeException e) {
+            photoStorage.deleteIfManaged(newUrl);
+            throw e;
+        }
+    }
+
+    @Transactional
     public DepartmentResponse updateDepartmentStatus(
             Long id,
             boolean active) {
@@ -102,6 +182,17 @@ public class DepartmentService {
     public void deleteDepartment(Long id) {
         Department department = findDepartment(id);
         departmentRepository.delete(department);
+    }
+
+    private String normalizeName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Department name is required");
+        }
+        String cleaned = name.trim().replaceAll("\\s+", " ");
+        if (cleaned.length() > 60) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Department name cannot exceed 60 characters");
+        }
+        return cleaned;
     }
 
     private Department findDepartment(Long id) {

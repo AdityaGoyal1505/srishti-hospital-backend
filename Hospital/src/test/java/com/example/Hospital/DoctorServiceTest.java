@@ -10,7 +10,7 @@ import com.example.Hospital.Service.DoctorService;
 import com.example.Hospital.model.Department;
 import com.example.Hospital.model.Doctor;
 import com.example.Hospital.model.User;
-import com.example.Hospital.model.enums.DepartmentType;
+
 import com.example.Hospital.model.enums.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,7 +51,7 @@ public class DoctorServiceTest {
     void setUp() {
         sampleDepartment = new Department();
         sampleDepartment.setId(10L);
-        sampleDepartment.setName(DepartmentType.ORTHOPAEDICS);
+        sampleDepartment.setName("ORTHOPAEDICS");
 
         sampleUser = new User();
         sampleUser.setId(20L);

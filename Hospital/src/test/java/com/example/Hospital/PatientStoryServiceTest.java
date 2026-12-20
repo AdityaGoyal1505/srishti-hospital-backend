@@ -7,7 +7,7 @@ import com.example.Hospital.Repository.PatientStoryRepository;
 import com.example.Hospital.Service.PatientStoryService;
 import com.example.Hospital.model.Department;
 import com.example.Hospital.model.PatientStory;
-import com.example.Hospital.model.enums.DepartmentType;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -96,7 +96,7 @@ class PatientStoryServiceTest {
     void create_withDepartmentId_usesDepartmentNameWhenNoNameSent() {
         Department department = new Department();
         department.setId(4L);
-        department.setName(DepartmentType.ORTHOPAEDICS);
+        department.setName("ORTHOPAEDICS");
         when(departmentRepository.findById(4L)).thenReturn(Optional.of(department));
         when(storyRepository.save(any(PatientStory.class))).thenAnswer(returnsFirstArg());
 

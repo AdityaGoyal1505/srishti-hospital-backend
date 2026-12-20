@@ -1,6 +1,6 @@
 package com.example.Hospital.model;
 
-import com.example.Hospital.model.enums.DepartmentType;
+
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -24,9 +24,8 @@ public class Department {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 60, unique = true)
-    private DepartmentType name;
+    private String name;
 
     @Column(columnDefinition = "TEXT")
     private String description;

@@ -261,7 +261,7 @@ public class DoctorService {
 
         if (doc.getDepartment() != null) {
             response.setDepartment_id(doc.getDepartment().getId());
-            response.setDepartment_name(doc.getDepartment().getName() != null ? doc.getDepartment().getName().name() : null);
+            response.setDepartment_name(doc.getDepartment().getName());
         }
 
         return response;

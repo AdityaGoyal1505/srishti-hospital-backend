@@ -6,7 +6,7 @@ import com.example.Hospital.Repository.UserRepository;
 import com.example.Hospital.model.Department;
 import com.example.Hospital.model.MedicalPackage;
 import com.example.Hospital.model.User;
-import com.example.Hospital.model.enums.DepartmentType;
+
 import com.example.Hospital.model.enums.UserRole;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,12 +58,45 @@ public class DataInitializer {
             } catch (Exception e) {
                 log.debug("Note on appointment status constraint update: {}", e.getMessage());
             }
+            // Department names are now free text. Older databases may have a check that only
+            // allows the old fixed names, so any such check on the name column is removed here.
+            try {
+                jdbcTemplate.execute("""
+                        DO $$
+                        DECLARE r record;
+                        BEGIN
+                            FOR r IN SELECT conname FROM pg_constraint
+                                     WHERE conrelid = 'departments'::regclass
+                                       AND contype = 'c'
+                                       AND pg_get_constraintdef(oid) ILIKE '%name%'
+                            LOOP
+                                EXECUTE format('ALTER TABLE departments DROP CONSTRAINT %I', r.conname);
+                            END LOOP;
+                        END $$;
+                        """);
+                log.info("Department name check constraint is up to date");
+            } catch (Exception e) {
+                log.debug("Note on department name constraint update: {}", e.getMessage());
+            }
 
-            // Seed Initial Departments
-            for (DepartmentType type : DepartmentType.values()) {
-                if (!departmentRepository.existsByName(type)) {
+            // Seed initial departments only on a brand new, empty table
+            if (departmentRepository.count() == 0) {
+                List<String> defaultDepartments = List.of(
+                        "OBSTETRICS_AND_GYNAECOLOGY",
+                        "FETAL_MEDICINE",
+                        "PAEDIATRICS",
+                        "DERMATOLOGY_AND_COSMETOLOGY",
+                        "ORTHOPAEDICS",
+                        "UROLOGY",
+                        "PLASTIC_SURGERY",
+                        "RESPIRATORY_DISEASES_AND_PULMONOLOGY",
+                        "GENERAL_MEDICINE_AND_GENERAL_PHYSICIAN_SERVICES",
+                        "GASTROENTEROLOGY",
+                        "LAPAROSCOPIC_AND_MINIMAL_ACCESS_SURGERY",
+                        "EMERGENCY_AND_TRAUMA_CARE");
+                for (String name : defaultDepartments) {
                     Department department = new Department();
-                    department.setName(type);
+                    department.setName(name);
                     department.setActive(true);
                     departmentRepository.save(department);
                 }
