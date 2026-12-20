@@ -8,6 +8,8 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -72,6 +74,27 @@ public class DoctorController {
             imageUrl = body.containsKey("imageUrl") ? body.get("imageUrl") : body.get("image_url");
         }
         return doctorService.updateDoctorImageUrl(id, imageUrl);
+    }
+
+    // Upload (or replace) doctor photo
+    @PostMapping(value = "/{id}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTION')")
+    public java.util.Map<String, Object> uploadDoctorPhoto(
+            @PathVariable Long id,
+            @RequestParam("file") MultipartFile file) {
+        DoctorResponse doctor = doctorService.uploadDoctorPhoto(id, file);
+        return java.util.Map.of(
+                "doctorId", id,
+                "message", "Doctor photo uploaded successfully",
+                "imageUrl", doctor.getImageUrl());
+    }
+
+    // Remove doctor photo
+    @DeleteMapping("/{id}/photo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTION')")
+    public void deleteDoctorPhoto(@PathVariable Long id) {
+        doctorService.deleteDoctorPhoto(id);
     }
 
     // Delete by ID
