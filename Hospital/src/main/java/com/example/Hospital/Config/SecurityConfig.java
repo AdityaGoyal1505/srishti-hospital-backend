@@ -98,6 +98,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/home-nursing-requests/**").authenticated()
                         .requestMatchers("/api/package-enquiries/**").authenticated()
                         .requestMatchers("/api/users/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/employees/my").authenticated()
+                        .requestMatchers("/api/employees/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/appointments/**").authenticated()
                         .requestMatchers("/api/visit-notes/**").authenticated()

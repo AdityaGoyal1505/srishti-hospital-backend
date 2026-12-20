@@ -29,10 +29,11 @@
 21. [Home Nursing Services & Requests (`/api/home-nursing-services` & `/api/home-nursing-requests`)](#21-home-nursing-services--requests)
 22. [Blogs Endpoints (`/api/blogs`)](#22-blogs-endpoints)
 23. [Patient Stories Endpoints (`/api/patient-stories`)](#23-patient-stories-endpoints)
-24. [Package Enquiry & Reception REST Integration Flow](#24-package-enquiry--reception-rest-integration-flow)
-25. [Pharmacy, Prescription & Order Fulfillment Flow](#25-pharmacy-prescription--order-fulfillment-flow)
-26. [Standard Error Formats](#26-standard-error-formats)
-27. [Production Environment Configuration & Deployment](#27-production-environment-configuration--deployment)
+24. [Employees Corner Endpoints (`/api/employees`)](#24-employees-corner-endpoints)
+25. [Package Enquiry & Reception REST Integration Flow](#25-package-enquiry--reception-rest-integration-flow)
+26. [Pharmacy, Prescription & Order Fulfillment Flow](#26-pharmacy-prescription--order-fulfillment-flow)
+27. [Standard Error Formats](#27-standard-error-formats)
+28. [Production Environment Configuration & Deployment](#28-production-environment-configuration--deployment)
 
 ---
 
@@ -2231,7 +2232,101 @@ Manages consented patient video stories/testimonials.
 
 ---
 
-## 24. Package Enquiry & Reception REST Integration Flow
+## 24. Employees Corner Endpoints (`/api/employees`)
+
+Manages hospital employee profiles linked to `users` (inheriting `name`, `phone`, `email`, `role`, and `active` from the user record). `ADMIN` has full CRUD control, and any authenticated user with an employee profile can view their own profile.
+
+### 24.1 Get My Employee Profile
+* **Method**: `GET`
+* **Path**: `/api/employees/my`
+* **Access**: Authenticated User
+* **Response `200 OK`**:
+```json
+{
+  "id": 1,
+  "user": {
+    "id": 14,
+    "name": "Priya Sharma",
+    "phone": "+919876543210",
+    "email": "priya@hospital.com",
+    "role": "RECEPTION",
+    "active": true
+  },
+  "department": "Nursing",
+  "designation": "Senior Nurse",
+  "employmentType": "FULL_TIME",
+  "shift": "MORNING",
+  "joiningDate": "2026-01-15",
+  "photoUrl": "https://example.com/photos/priya.jpg",
+  "active": true,
+  "createdAt": "2026-12-20T05:00:00Z",
+  "updatedAt": "2026-12-20T05:00:00Z"
+}
+```
+
+### 24.2 Create Employee
+* **Method**: `POST`
+* **Path**: `/api/employees`
+* **Access**: `ADMIN`
+* **Request Body** (`employmentType`: `FULL_TIME` | `PART_TIME` | `CONTRACT` | `VISITING`; `shift`: `MORNING` | `EVENING` | `NIGHT` | `ROTATIONAL`):
+```json
+{
+  "userId": 14,
+  "department": "Nursing",
+  "designation": "Senior Nurse",
+  "employmentType": "FULL_TIME",
+  "shift": "MORNING",
+  "joiningDate": "2026-01-15",
+  "photoUrl": "https://example.com/photos/priya.jpg"
+}
+```
+* **Response `201 Created`**: `EmployeeResponse`.
+
+### 24.3 List All Employees
+* **Method**: `GET`
+* **Path**: `/api/employees`
+* **Query Parameters** (optional): `department`, `activeOnly`
+* **Access**: `ADMIN`
+* **Response `200 OK`**: Array of `EmployeeResponse`.
+
+### 24.4 Get Employee by ID
+* **Method**: `GET`
+* **Path**: `/api/employees/{id}`
+* **Access**: `ADMIN`
+* **Response `200 OK`**: `EmployeeResponse`.
+
+### 24.5 Update Employee
+* **Method**: `PUT`
+* **Path**: `/api/employees/{id}`
+* **Access**: `ADMIN`
+* **Request Body**:
+```json
+{
+  "department": "Administration",
+  "designation": "Floor Supervisor",
+  "employmentType": "FULL_TIME",
+  "shift": "ROTATIONAL",
+  "joiningDate": "2026-01-15",
+  "photoUrl": "https://example.com/photos/priya.jpg"
+}
+```
+* **Response `200 OK`**: Updated `EmployeeResponse`.
+
+### 24.6 Toggle Employee Status
+* **Method**: `PATCH`
+* **Path**: `/api/employees/{id}/status?active=false`
+* **Access**: `ADMIN`
+* **Response `200 OK`**: Updated `EmployeeResponse`.
+
+### 24.7 Delete Employee
+* **Method**: `DELETE`
+* **Path**: `/api/employees/{id}`
+* **Access**: `ADMIN`
+* **Response**: `204 No Content`
+
+---
+
+## 25. Package Enquiry & Reception REST Integration Flow
 
 ```
                       [ USER / PATIENT FLOW ]
@@ -2281,7 +2376,7 @@ Manages consented patient video stories/testimonials.
 
 ---
 
-## 25. Pharmacy, Prescription & Order Fulfillment Flow
+## 26. Pharmacy, Prescription & Order Fulfillment Flow
 
 ```
                       [ PATIENT PHARMACY ORDER FLOW ]
@@ -2329,9 +2424,9 @@ Manages consented patient video stories/testimonials.
 
 ---
 
-## 26. Standard Error Formats
+## 27. Standard Error Formats
 
-### 26.1 Validation Failure (`400 Bad Request`)
+### 27.1 Validation Failure (`400 Bad Request`)
 ```json
 {
   "timestamp": "2026-10-29T10:00:00.123Z",
@@ -2344,7 +2439,7 @@ Manages consented patient video stories/testimonials.
 }
 ```
 
-### 26.2 Resource Not Found (`404 Not Found`)
+### 27.2 Resource Not Found (`404 Not Found`)
 ```json
 {
   "timestamp": "2026-10-29T10:00:00.123Z",
@@ -2353,7 +2448,7 @@ Manages consented patient video stories/testimonials.
 }
 ```
 
-### 26.3 Conflict / Duplicate (`409 Conflict`)
+### 27.3 Conflict / Duplicate (`409 Conflict`)
 ```json
 {
   "timestamp": "2026-10-29T10:00:00.123Z",
@@ -2362,7 +2457,7 @@ Manages consented patient video stories/testimonials.
 }
 ```
 
-### 26.4 Unauthorized / Forbidden (`401` / `403`)
+### 27.4 Unauthorized / Forbidden (`401` / `403`)
 ```json
 {
   "timestamp": "2026-10-29T10:00:00.123Z",
@@ -2371,7 +2466,7 @@ Manages consented patient video stories/testimonials.
 }
 ```
 
-### 26.5 OTP Provider Error (`502 Bad Gateway`)
+### 27.5 OTP Provider Error (`502 Bad Gateway`)
 Returned when upstream SMS/WhatsApp OTP delivery fails (`OtpDeliveryException`):
 ```json
 {
@@ -2385,13 +2480,13 @@ Returned when upstream SMS/WhatsApp OTP delivery fails (`OtpDeliveryException`):
 
 ---
 
-## 27. Production Environment Configuration & Deployment
+## 28. Production Environment Configuration & Deployment
 
 The application uses an environment-driven `application.properties` architecture compatible with standard 12-factor cloud deployment (Docker, Kubernetes, AWS, Heroku, Render). All hardcoded values have fallback defaults for local development while allowing full production configuration via environment variables or `.env` files.
 
 A complete reference template is available in the repository root as [`.env.example`](Hospital/.env.example).
 
-### 27.1 Key Environment Variables
+### 28.1 Key Environment Variables
 
 | Variable | Description | Default (Local) | Production Recommended |
 |---|---|---|---|
@@ -2414,7 +2509,7 @@ A complete reference template is available in the repository root as [`.env.exam
 | `LOGGING_LEVEL_ROOT` | Application root logging level | `INFO` | `INFO` or `WARN` |
 | `LOGGING_LEVEL_SECURITY` | Spring Security log level (Avoid DEBUG in prod) | `INFO` | `INFO` or `WARN` |
 
-### 27.2 Profile Behavior Overview
+### 28.2 Profile Behavior Overview
 * **`local` Profile**:
   * Uses `LocalSmsSender` to log generated OTPs directly to application console for fast offline development.
   * Does not initiate external network calls to Meta WhatsApp APIs.
