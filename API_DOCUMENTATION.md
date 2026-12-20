@@ -490,7 +490,6 @@ Requires `Authorization: Bearer <token>`.
 * **Response `200 OK`**: Updated user object with `profileCompleted: true`.
 
 ---
-
 ## 6. Doctors Endpoints
 
 Public access for read operations; modifications require staff roles.
@@ -510,8 +509,8 @@ Public access for read operations; modifications require staff roles.
     "specialization": "Cardiology",
     "qualification": "MBBS, MD (Cardiology)",
     "experience": 12,
-    "imageUrl": "https://hospital.com/images/doctors/sarah.jpg",
-    "image_url": "https://hospital.com/images/doctors/sarah.jpg",
+    "imageUrl": "https://api.srishtihospital.in/api/uploads/doctors/doctor-1-a82f.webp",
+    "image_url": "https://api.srishtihospital.in/api/uploads/doctors/doctor-1-a82f.webp",
     "department_id": 2,
     "department_name": "CARDIOLOGY",
     "user_id": 5,
@@ -561,6 +560,7 @@ Public access for read operations; modifications require staff roles.
   "userId": 6
 }
 ```
+* *(`imageUrl` is optional. To use a photo file instead of a link, create the doctor first, then call `POST /api/doctors/{id}/photo` from 6.8 with the new doctor's `id`.)*
 * **Response `201 Created`**: Created doctor object.
 
 ---
@@ -594,12 +594,63 @@ Public access for read operations; modifications require staff roles.
   "imageUrl": "https://hospital.com/images/doctors/robert_new.jpg"
 }
 ```
-* *(Alternatively: `{"image_url": "https://hospital.com/images/doctors/robert_new.jpg"}`). Pass empty/null to remove the image.*
+* *(Alternatively: `{"image_url": "https://hospital.com/images/doctors/robert_new.jpg"}`). Pass empty/null to remove the image link. To upload a photo file instead of using a link, use 6.8.)*
 * **Response `200 OK`**: Updated doctor object.
 
 ---
 
-### 6.8 Delete Doctor Profile
+### 6.8 Upload or Replace Doctor Photo
+* **Method**: `POST`
+* **Path**: `/api/doctors/{id}/photo`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Content-Type**: `multipart/form-data` (the client must let the browser set this header, so the multipart boundary is added automatically)
+* **Form Parameters**:
+  * `file`: image file (required). JPG/JPEG, PNG or WebP, maximum 5 MB. The real file content is validated, not just the extension. Transparent PNG and WebP images keep their transparency.
+* **Behavior**:
+  * Saves the image under a unique filename in the server's persistent photo folder.
+  * Saves the complete public URL in the doctor's `image_url` column.
+  * If the doctor already had a photo uploaded through this endpoint, the old file is deleted after the new one is saved. Links to external websites are never deleted.
+  * If saving fails, the previous photo is kept.
+* **Response `200 OK`**:
+```json
+{
+  "doctorId": 1,
+  "message": "Doctor photo uploaded successfully",
+  "imageUrl": "https://api.srishtihospital.in/api/uploads/doctors/doctor-1-a82f.webp"
+}
+```
+* **Error Responses**:
+
+| Status | Reason |
+|---|---|
+| 400 | Empty or invalid image |
+| 401 | Authentication required |
+| 403 | Insufficient permissions |
+| 404 | Doctor not found |
+| 413 | File exceeds 5 MB |
+| 415 | Unsupported image format |
+| 500 | Image storage failed |
+
+---
+
+### 6.9 Remove Doctor Photo
+* **Method**: `DELETE`
+* **Path**: `/api/doctors/{id}/photo`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Behavior**: Sets the doctor's `image_url` to `null` and deletes the stored image file if it was uploaded through this API.
+* **Response**: `204 No Content`
+
+---
+
+### 6.10 View Doctor Photo (Public)
+* **Method**: `GET`
+* **Path**: `/api/uploads/doctors/{filename}`
+* **Access**: Public (no authentication)
+* **Response `200 OK`**: The image file with its correct content type (`image/jpeg`, `image/png` or `image/webp`). The URL can be used directly in an HTML `<img>` element. Unknown filenames return `404`.
+
+---
+
+### 6.11 Delete Doctor Profile
 * **Method**: `DELETE`
 * **Path**: `/api/doctors/{id}`
 * **Access**: `ADMIN`
@@ -609,25 +660,14 @@ Public access for read operations; modifications require staff roles.
 
 ## 7. Departments Endpoints
 
-> **Note on Department Enums & Capacity**:
-> Department names are strictly bound to the `DepartmentType` enum. The database column length is configured to `varchar(60)` to comfortably support long enum identifiers (e.g., `GENERAL_MEDICINE_AND_GENERAL_PHYSICIAN_SERVICES` at 47 characters).
-> 
-> **Standard Predefined Department Types (12 Total)**:
-> 1. `OBSTETRICS_AND_GYNAECOLOGY`
-> 2. `FETAL_MEDICINE`
-> 3. `PAEDIATRICS`
-> 4. `DERMATOLOGY_AND_COSMETOLOGY`
-> 5. `ORTHOPAEDICS`
-> 6. `UROLOGY`
-> 7. `PLASTIC_SURGERY`
-> 8. `RESPIRATORY_DISEASES_AND_PULMONOLOGY`
-> 9. `GENERAL_MEDICINE_AND_GENERAL_PHYSICIAN_SERVICES`
-> 10. `GASTROENTEROLOGY`
-> 11. `LAPAROSCOPIC_AND_MINIMAL_ACCESS_SURGERY`
-> 12. `EMERGENCY_AND_TRAUMA_CARE`
+> **Note on Department Names**:
+> Department names are free text (maximum 60 characters). The name is trimmed and repeated spaces are collapsed. A name that matches an existing department, ignoring upper/lower case, is rejected with `409 Conflict`.
 >
-> **Automatic System Bootstrapping**:
-> On application startup, `DataInitializer.java` automatically checks the database and seeds any missing departments from the 12 enum values without modifying existing active/inactive statuses or creating duplicates.
+> **Starting Departments**:
+> On the first startup with an empty departments table, `DataInitializer.java` creates these 12 departments: `OBSTETRICS_AND_GYNAECOLOGY`, `FETAL_MEDICINE`, `PAEDIATRICS`, `DERMATOLOGY_AND_COSMETOLOGY`, `ORTHOPAEDICS`, `UROLOGY`, `PLASTIC_SURGERY`, `RESPIRATORY_DISEASES_AND_PULMONOLOGY`, `GENERAL_MEDICINE_AND_GENERAL_PHYSICIAN_SERVICES`, `GASTROENTEROLOGY`, `LAPAROSCOPIC_AND_MINIMAL_ACCESS_SURGERY` and `EMERGENCY_AND_TRAUMA_CARE`. After that they behave like any other department and can be renamed, deactivated or deleted. Existing departments, and the doctors and services linked to them, are not changed.
+>
+> **Image Options**:
+> A department image can be set either as a link (`imageUrl` in a JSON request) or as an uploaded file (a `multipart/form-data` request with a `file` field). Both request styles are accepted on the same paths.
 
 ### 7.1 List Departments
 * **Method**: `GET`
@@ -641,14 +681,14 @@ Public access for read operations; modifications require staff roles.
     "id": 1,
     "name": "GENERAL_MEDICINE_AND_GENERAL_PHYSICIAN_SERVICES",
     "description": "Comprehensive primary care, health checkups, and chronic disease management",
-    "imageUrl": "https://example.com/general_medicine.jpg",
+    "imageUrl": "https://api.srishtihospital.in/api/uploads/departments/department-3f9a1c.png",
     "active": true
   },
   {
-    "id": 2,
-    "name": "DERMATOLOGY_AND_COSMETOLOGY",
-    "description": "Skin health, allergy management, and clinical cosmetic procedures",
-    "imageUrl": "https://example.com/dermatology.jpg",
+    "id": 13,
+    "name": "Cardiology",
+    "description": "Heart care and cardiac diagnostics",
+    "imageUrl": null,
     "active": true
   }
 ]
@@ -664,32 +704,78 @@ Public access for read operations; modifications require staff roles.
 
 ---
 
-### 7.3 Create Department
+### 7.3 Create Department (JSON)
 * **Method**: `POST`
 * **Path**: `/api/departments`
 * **Access**: `ADMIN`, `RECEPTION`
+* **Content-Type**: `application/json`
 * **Request Body**:
 ```json
 {
-  "name": "GENERAL_MEDICINE_AND_GENERAL_PHYSICIAN_SERVICES",
-  "description": "Comprehensive primary care and physician consultations",
-  "imageUrl": "https://example.com/general_medicine.jpg"
+  "name": "Cardiology",
+  "description": "Heart care and cardiac diagnostics",
+  "imageUrl": "https://example.com/cardiology.jpg"
 }
 ```
 * **Response `201 Created`**: Created department object.
+* **Errors**: `400` (name missing or longer than 60 characters), `409` (a department with this name already exists).
 
 ---
 
-### 7.4 Update Department
+### 7.4 Create Department with Image Upload
+* **Method**: `POST`
+* **Path**: `/api/departments`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Content-Type**: `multipart/form-data` (the client must let the browser set this header)
+* **Form Parameters**:
+
+| Field | Type | Required |
+|---|---|---|
+| `name` | String | Yes |
+| `description` | String | No |
+| `file` | Image file | No |
+
+* **Image rules**: JPG/JPEG, PNG or WebP, maximum 5 MB. The real file content is validated. The original background and transparency are kept.
+* **Behavior**: The image is stored under a unique filename and the complete public URL is saved in the department's `image_url` column.
+* **Response `201 Created`**:
+```json
+{
+  "id": 14,
+  "name": "UROLOGY",
+  "description": "Urology services",
+  "imageUrl": "https://api.srishtihospital.in/api/uploads/departments/department-7c21e0.png",
+  "active": true
+}
+```
+* **Errors**: `400` (missing name, empty or invalid image), `409` (duplicate name), `413` (file over 5 MB), `415` (unsupported image format), `500` (image storage failed).
+
+---
+
+### 7.5 Update Department (JSON)
 * **Method**: `PUT`
 * **Path**: `/api/departments/{id}`
 * **Access**: `ADMIN`, `RECEPTION`
-* **Request Body**: (Same structure as Create)
+* **Content-Type**: `application/json`
+* **Request Body**: (Same structure as 7.3)
 * **Response `200 OK`**: Updated department object.
 
 ---
 
-### 7.5 Toggle Department Status
+### 7.6 Update Department with Image Upload
+* **Method**: `PUT`
+* **Path**: `/api/departments/{id}`
+* **Access**: `ADMIN`, `RECEPTION`
+* **Content-Type**: `multipart/form-data`
+* **Form Parameters**: Same as 7.4 (`name` required, `description` and `file` optional).
+* **Behavior**:
+  * If `file` is sent, the new image replaces the old one.
+  * If `file` is not sent, the existing image is kept unchanged.
+  * The previous image file is deleted only if it was uploaded through this API. Images hosted elsewhere (for example on the website) are never deleted.
+* **Response `200 OK`**: Updated department object.
+
+---
+
+### 7.7 Toggle Department Status
 * **Method**: `PATCH`
 * **Path**: `/api/departments/{id}/status?active=false`
 * **Access**: `ADMIN`, `RECEPTION`
@@ -697,7 +783,7 @@ Public access for read operations; modifications require staff roles.
 
 ---
 
-### 7.6 Delete Department
+### 7.8 Delete Department
 * **Method**: `DELETE`
 * **Path**: `/api/departments/{id}`
 * **Access**: `ADMIN`
@@ -705,6 +791,13 @@ Public access for read operations; modifications require staff roles.
 
 ---
 
+### 7.9 View Department Image (Public)
+* **Method**: `GET`
+* **Path**: `/api/uploads/departments/{filename}`
+* **Access**: Public (no authentication)
+* **Response `200 OK`**: The image file with its correct content type. The URL can be used directly in an HTML `<img>` element. Unknown filenames return `404`.
+
+---
 ## 8. Hospital Services Endpoints
 
 ### 8.1 List Services
@@ -2506,8 +2599,14 @@ A complete reference template is available in the repository root as [`.env.exam
 | `WHATSAPP_ACCESS_TOKEN` | Meta System User permanent access token | *(Empty)* | Required when profile is `prod` |
 | `WHATSAPP_OTP_TEMPLATE_NAME` | WhatsApp approved OTP template identifier | `hospital_otp_verification` | Configured template name |
 | `DOCUMENT_STORAGE_DIR` | Private filesystem directory for patient uploads | `./private-storage/documents` | Persistent volume mount path |
+| `DOCTOR_PHOTO_DIR` | Folder where uploaded doctor photos are stored | `/var/lib/srishti/uploads/doctors` | Persistent folder that survives restarts and redeploys, writable by the app user |
+| `DOCTOR_PHOTO_BASE_URL` | Public URL prefix saved in the doctor `image_url` column | `https://api.srishtihospital.in/api/uploads/doctors` | Public address of this API |
+| `DEPARTMENT_PHOTO_DIR` | Folder where uploaded department images are stored | `/var/lib/srishti/uploads/departments` | Persistent folder that survives restarts and redeploys, writable by the app user |
+| `DEPARTMENT_PHOTO_BASE_URL` | Public URL prefix saved in the department `image_url` column | `https://api.srishtihospital.in/api/uploads/departments` | Public address of this API |
 | `LOGGING_LEVEL_ROOT` | Application root logging level | `INFO` | `INFO` or `WARN` |
 | `LOGGING_LEVEL_SECURITY` | Spring Security log level (Avoid DEBUG in prod) | `INFO` | `INFO` or `WARN` |
+
+> **Image uploads**: The defaults above are the production values, so set the four `*_PHOTO_*` variables to local folders and `http://localhost:8080/...` URLs when running on your own machine. For production, create both folders on the server and set `client_max_body_size 6M;` in Nginx. Upload limits are 5 MB per file (`spring.servlet.multipart.max-file-size=5MB`, `max-request-size=6MB`).
 
 ### 28.2 Profile Behavior Overview
 * **`local` Profile**:
