@@ -19,6 +19,7 @@ public record EmployeeResponse(
         EmployeeShift shift,
         LocalDate joiningDate,
         String photoUrl,
+        String description,
         boolean active,
         Instant createdAt,
         Instant updatedAt
@@ -51,6 +52,7 @@ public record EmployeeResponse(
                 employee.getShift(),
                 employee.getJoiningDate(),
                 employee.getPhotoUrl(),
+                employee.getDescription(),
                 employee.isActive(),
                 employee.getCreatedAt(),
                 employee.getUpdatedAt()

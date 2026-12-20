@@ -2351,6 +2351,7 @@ Manages hospital employee profiles linked to `users` (inheriting `name`, `phone`
   "shift": "MORNING",
   "joiningDate": "2026-01-15",
   "photoUrl": "https://example.com/photos/priya.jpg",
+  "description": "Coordinates inpatient nursing care and ICU shift handovers.",
   "active": true,
   "createdAt": "2026-12-20T05:00:00Z",
   "updatedAt": "2026-12-20T05:00:00Z"
@@ -2370,7 +2371,8 @@ Manages hospital employee profiles linked to `users` (inheriting `name`, `phone`
   "employmentType": "FULL_TIME",
   "shift": "MORNING",
   "joiningDate": "2026-01-15",
-  "photoUrl": "https://example.com/photos/priya.jpg"
+  "photoUrl": "https://example.com/photos/priya.jpg",
+  "description": "Coordinates inpatient nursing care and ICU shift handovers."
 }
 ```
 * **Response `201 Created`**: `EmployeeResponse`.
@@ -2400,7 +2402,8 @@ Manages hospital employee profiles linked to `users` (inheriting `name`, `phone`
   "employmentType": "FULL_TIME",
   "shift": "ROTATIONAL",
   "joiningDate": "2026-01-15",
-  "photoUrl": "https://example.com/photos/priya.jpg"
+  "photoUrl": "https://example.com/photos/priya.jpg",
+  "description": "Coordinates inpatient nursing care and ICU shift handovers."
 }
 ```
 * **Response `200 OK`**: Updated `EmployeeResponse`.

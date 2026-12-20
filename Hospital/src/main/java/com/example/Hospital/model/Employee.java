@@ -51,6 +51,9 @@ public class Employee {
     @Column(name = "photo_url", length = 500)
     private String photoUrl;
 
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
     @Column(nullable = false)
     private boolean active = true;
 

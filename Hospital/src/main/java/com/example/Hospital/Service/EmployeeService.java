@@ -44,6 +44,7 @@ public class EmployeeService {
         employee.setShift(request.shift());
         employee.setJoiningDate(request.joiningDate());
         employee.setPhotoUrl(clean(request.photoUrl()));
+        employee.setDescription(clean(request.description()));
         employee.setActive(true);
 
         return EmployeeResponse.from(employeeRepository.save(employee));
@@ -82,6 +83,7 @@ public class EmployeeService {
         employee.setShift(request.shift());
         employee.setJoiningDate(request.joiningDate());
         employee.setPhotoUrl(clean(request.photoUrl()));
+        employee.setDescription(clean(request.description()));
 
         return EmployeeResponse.from(employeeRepository.save(employee));
     }

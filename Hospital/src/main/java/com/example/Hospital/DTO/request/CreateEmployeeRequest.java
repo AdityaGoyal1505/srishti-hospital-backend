@@ -32,6 +32,9 @@ public record CreateEmployeeRequest(
         LocalDate joiningDate,
 
         @Size(max = 500, message = "Photo URL cannot exceed 500 characters")
-        String photoUrl
+        String photoUrl,
+
+        @Size(max = 2000, message = "Description cannot exceed 2000 characters")
+        String description
 
 ) {}
