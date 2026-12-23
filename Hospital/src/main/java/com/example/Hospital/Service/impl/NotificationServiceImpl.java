@@ -74,8 +74,12 @@ public class NotificationServiceImpl implements NotificationService {
         notification.setRead(false);
 
         Notification saved = notificationRepository.save(notification);
-        eventPublisher.publishEvent(
-                new NotificationCreatedEvent(saved.getUserId(), saved.getTitle(), saved.getMessage()));
+        eventPublisher.publishEvent(new NotificationCreatedEvent(
+                saved.getUserId(),
+                saved.getId(),
+                saved.getTitle(),
+                saved.getMessage(),
+                saved.getType()));
         return toResponse(saved);
     }
 

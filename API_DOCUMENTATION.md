@@ -1849,7 +1849,7 @@ Secure storage and retrieval for patient medical records, lab reports, doctor pr
 
 ## 19. Push Notifications & Device Token Endpoints (`/api/devices` & `/api/notifications`)
 
-Manages client push device tokens (FCM/APNS) and in-app notifications for appointment reminders, order updates, and enquiry responses. All endpoints automatically identify the user from the authenticated JWT token (`Authorization: Bearer <token>`).
+Manages client push device tokens and in-app notifications for appointment reminders, order updates, and enquiry responses. The mobile app registers **Expo push tokens** (`ExponentPushToken[...]`) from `expo-notifications`; when `APP_PUSH_ENABLED=true`, the server delivers via the [Expo Push API](https://docs.expo.dev/push-notifications/sending-notifications/). Push payloads include `data.type` and `data.notificationId` for in-app navigation. All endpoints automatically identify the user from the authenticated JWT token (`Authorization: Bearer <token>`).
 
 ### 19.1 Register Push Device Token
 * **Method**: `POST`
@@ -1858,7 +1858,7 @@ Manages client push device tokens (FCM/APNS) and in-app notifications for appoin
 * **Request Body**:
 ```json
 {
-  "token": "fcm_device_token_sample_string_89123891",
+  "token": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]",
   "platform": "ANDROID"
 }
 ```

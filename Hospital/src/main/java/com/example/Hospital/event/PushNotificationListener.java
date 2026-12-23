@@ -1,10 +1,13 @@
 package com.example.Hospital.event;
 
-import com.example.Hospital.model.DeviceToken;
-import com.example.Hospital.model.enums.PushResult;
 import com.example.Hospital.Repository.DeviceTokenRepository;
 import com.example.Hospital.Service.PushSender;
+import com.example.Hospital.model.DeviceToken;
+import com.example.Hospital.model.enums.NotificationType;
+import com.example.Hospital.model.enums.PushResult;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -26,8 +29,10 @@ public class PushNotificationListener {
     public void onNotificationCreated(NotificationCreatedEvent event) {
         try {
             List<DeviceToken> devices = deviceTokenRepository.findByUserId(event.userId());
+            Map<String, String> data = pushData(event.notificationId(), event.type());
             for (DeviceToken device : devices) {
-                PushResult result = pushSender.send(device.getToken(), event.title(), event.message());
+                PushResult result =
+                        pushSender.send(device.getToken(), event.title(), event.message(), data);
                 if (result == PushResult.INVALID_TOKEN) {
                     deviceTokenRepository.delete(device);
                 }
@@ -36,5 +41,15 @@ public class PushNotificationListener {
             log.warn("Push delivery failed for user {} ({})", event.userId(), e.getClass().getSimpleName());
         }
     }
-}
 
+    private static Map<String, String> pushData(Long notificationId, NotificationType type) {
+        Map<String, String> data = new LinkedHashMap<>();
+        if (notificationId != null) {
+            data.put("notificationId", String.valueOf(notificationId));
+        }
+        if (type != null) {
+            data.put("type", type.name());
+        }
+        return data;
+    }
+}
