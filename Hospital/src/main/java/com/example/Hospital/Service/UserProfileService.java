@@ -87,6 +87,8 @@ public class UserProfileService {
 
         user.setName(name);
         user.setEmail(email);
+        user.setDateOfBirth(request.getDateOfBirth());
+        user.setGender(request.getGender());
 
         User savedUser = userRepository.save(user);
         return mapToResponse(savedUser);
@@ -114,6 +116,9 @@ public class UserProfileService {
             response.setDepartmentId(user.getDepartment().getId());
             response.setDepartmentName(user.getDepartment().getName());
         }
+
+        response.setDateOfBirth(user.getDateOfBirth());
+        response.setGender(user.getGender());
 
         return response;
     }

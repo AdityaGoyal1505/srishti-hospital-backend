@@ -456,9 +456,13 @@ Requires `Authorization: Bearer <token>`.
   "departmentName": null,
   "profileCompleted": true,
   "active": true,
-  "createdAt": "2026-10-29T10:00:00Z"
+  "createdAt": "2026-10-29T10:00:00Z",
+  "dateOfBirth": "1990-04-15",
+  "gender": "MALE"
 }
 ```
+
+`dateOfBirth` and `gender` are optional on the account; they are required when creating a **family member** dependent.
 
 ---
 
@@ -469,14 +473,78 @@ Requires `Authorization: Bearer <token>`.
 ```json
 {
   "name": "Alexander Johnson",
-  "email": "alexander.johnson@example.com"
+  "email": "alexander.johnson@example.com",
+  "dateOfBirth": "1990-04-15",
+  "gender": "MALE"
 }
 ```
+
+* `name` is required; `email`, `dateOfBirth`, and `gender` are optional. Send `null` to clear optional fields.
+* `gender`: `MALE`, `FEMALE`, `OTHER`
+* `dateOfBirth`: `YYYY-MM-DD`, must be in the past when provided
 * **Response `200 OK`**: Updated user object.
 
 ---
 
-### 5.3 Complete Profile
+### 5.3 List Family Members (Dependents)
+* **Method**: `GET`
+* **Path**: `/api/users/me/dependents`
+* **Access**: Authenticated `PATIENT` who is not themselves a dependent (no guardian on their account)
+* **Response `200 OK`**: Array of dependent profiles (no phone/email; these accounts cannot log in via OTP).
+
+```json
+[
+  {
+    "id": 42,
+    "name": "Ananya Sharma",
+    "relationship": "DAUGHTER",
+    "dateOfBirth": "2018-05-12",
+    "gender": "FEMALE",
+    "profileCompleted": true,
+    "createdAt": "2026-10-29T10:00:00Z"
+  }
+]
+```
+
+---
+
+### 5.4 Add Family Member
+* **Method**: `POST`
+* **Path**: `/api/users/me/dependents`
+* **Request Body**:
+
+```json
+{
+  "name": "Ananya Sharma",
+  "relationship": "DAUGHTER",
+  "dateOfBirth": "2018-05-12",
+  "gender": "FEMALE"
+}
+```
+
+* `relationship`: `DAUGHTER`, `SON`, `SPOUSE`, `PARENT`, `OTHER`
+* `gender`: `MALE`, `FEMALE`, `OTHER`
+* **Response `201 OK`**: Single dependent object (same shape as list items). Max **10** active dependents per guardian.
+
+---
+
+### 5.5 Update Family Member
+* **Method**: `PUT`
+* **Path**: `/api/users/me/dependents/{id}`
+* **Request Body**: Same as **5.4**
+* **Response `200 OK`**: Updated dependent object.
+
+---
+
+### 5.6 Remove Family Member
+* **Method**: `DELETE`
+* **Path**: `/api/users/me/dependents/{id}`
+* **Behavior**: Soft-deactivates the dependent user (`active: false`). The user row and hospital appointment history are kept; the member disappears from the guardian app and their bookings are no longer listed under `GET /api/appointments/my`.
+* **Response `204 No Content`**
+
+---
+
+### 5.7 Complete Profile
 * **Method**: `PUT`
 * **Path**: `/api/users/me/complete`
 * **Request Body**:
@@ -1035,6 +1103,7 @@ Returns available 15-minute booking slots considering doctor schedules, leave da
   * Doctor schedule and cooldown checks are bypassed.
   * **Lab Slot Capacity Guard**: Built-in capacity protection (`DEFAULT_MAX_SERVICE_CONCURRENT_CAPACITY = 5`) prevents unlimited double-booking on lab slots.
 * **Patient Anti-Double-Booking Guard**: The system prevents a patient from booking overlapping appointments during the same time window across any appointment type.
+* **Family booking**: Optional `patientId` books on behalf of a dependent created via `POST /api/users/me/dependents`. Omit or set to the guardian’s own id to book for yourself. Guardians only; dependents cannot log in.
 * **Slot Alignment**: The requested appointment timestamp must have zero seconds and zero nanos (`:00`).
 
 #### Request Body - Scenario A: Doctor Visit
@@ -1117,10 +1186,11 @@ Returns available 15-minute booking slots considering doctor schedules, leave da
 
 ---
 
-### 10.3 Get Patient's Appointments
+### 10.3 Get Patient's Appointments (Self + Family)
 * **Method**: `GET`
 * **Path**: `/api/appointments/my`
 * **Access**: `PATIENT`
+* **Behavior**: Returns appointments for the authenticated patient **and** their active dependents, newest first. Each item includes `patientId` / `patientName` for profile switching in the app.
 * **Response `200 OK`**: Array of appointment objects.
 
 ---

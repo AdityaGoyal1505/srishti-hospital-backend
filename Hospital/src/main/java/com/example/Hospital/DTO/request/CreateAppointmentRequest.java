@@ -18,6 +18,9 @@ public class CreateAppointmentRequest {
     @Positive(message = "Doctor ID must be positive")
     private Long doctorId;
 
+    @Positive(message = "Patient ID must be positive")
+    private Long patientId;
+
     @NotNull(message = "Preferred appointment time is required")
     @Future(message = "Preferred appointment time must be in the future")
     private Instant preferredAt;

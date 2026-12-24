@@ -161,7 +161,7 @@ public class PatientDocumentServiceImpl implements PatientDocumentService {
         try {
             PatientDocument saved = documentRepository.save(document);
             if (!uploadedById.equals(patientId)) {
-                notificationHelper.notifyUser(
+                notificationHelper.notifyPatient(
                         patientId,
                         "New document uploaded",
                         "A " + documentType + " document (" + saved.getOriginalFilename() + ") was uploaded to your profile.",
@@ -238,7 +238,7 @@ public class PatientDocumentServiceImpl implements PatientDocumentService {
         String filename = document.getOriginalFilename();
         fileStorageService.delete(document.getFilePath());
         documentRepository.delete(document);
-        notificationHelper.notifyUser(
+        notificationHelper.notifyPatient(
                 patientId,
                 "Document deleted",
                 "Your document (" + filename + ") was deleted.",

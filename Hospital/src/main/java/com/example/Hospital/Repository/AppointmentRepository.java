@@ -14,6 +14,8 @@ public interface AppointmentRepository
 
     List<Appointment> findByPatient_IdOrderByCreatedAtDesc(Long patientId);
 
+    List<Appointment> findByPatient_IdInOrderByCreatedAtDesc(Collection<Long> patientIds);
+
     List<Appointment> findByDoctor_IdOrderByStartAtAsc(Long doctorId);
 
     List<Appointment> findByStatusOrderByCreatedAtDesc(AppointmentStatus status);
