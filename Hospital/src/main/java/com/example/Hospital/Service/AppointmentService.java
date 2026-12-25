@@ -52,17 +52,20 @@ public class AppointmentService {
     private final UserRepository userRepository;
     private final HospitalServiceRepository hospitalServiceRepository;
     private final NotificationHelper notificationHelper;
+    private final PatientAccessService patientAccessService;
 
     public AppointmentService(AppointmentRepository appointmentRepository,
                               DoctorScheduleRepository scheduleRepository,
                               UserRepository userRepository,
                               HospitalServiceRepository hospitalServiceRepository,
-                              NotificationHelper notificationHelper) {
+                              NotificationHelper notificationHelper,
+                              PatientAccessService patientAccessService) {
         this.appointmentRepository = appointmentRepository;
         this.scheduleRepository = scheduleRepository;
         this.userRepository = userRepository;
         this.hospitalServiceRepository = hospitalServiceRepository;
         this.notificationHelper = notificationHelper;
+        this.patientAccessService = patientAccessService;
     }
 
     @Transactional
@@ -85,7 +88,8 @@ public class AppointmentService {
         }
 
         ZoneId zone = resolveZone(request.getPatientTimeZone());
-        User patient = getAuthenticatedPatient();
+        User authenticated = getAuthenticatedPatient();
+        User patient = resolveBookingPatient(authenticated, request.getPatientId());
 
         User doctor = null;
         if (request.getDoctorId() != null) {
@@ -207,9 +211,10 @@ public class AppointmentService {
     @Transactional(readOnly = true)
     public List<AppointmentResponse> getMyAppointments() {
         User patient = getAuthenticatedPatient();
+        List<Long> patientIds = patientAccessService.managedPatientIds(patient.getId());
 
         return appointmentRepository
-                .findByPatient_IdOrderByCreatedAtDesc(patient.getId())
+                .findByPatient_IdInOrderByCreatedAtDesc(patientIds)
                 .stream()
                 .map(this::toResponse)
                 .toList();
@@ -245,11 +250,11 @@ public class AppointmentService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
 
         User currentUser = getAuthenticatedUser();
-        boolean isPatientOwner = appointment.getPatient().getId().equals(currentUser.getId());
+        boolean isPatientActor = isPatientActor(currentUser, appointment.getPatient().getId());
         boolean isAssignedDoctor = isAssignedDoctor(appointment, currentUser);
         boolean isStaff = currentUser.getRole() == UserRole.ADMIN || currentUser.getRole() == UserRole.RECEPTION;
 
-        if (!isPatientOwner && !isAssignedDoctor && !isStaff) {
+        if (!isPatientActor && !isAssignedDoctor && !isStaff) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not allowed to view this appointment");
         }
 
@@ -262,10 +267,10 @@ public class AppointmentService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
 
         User currentUser = getAuthenticatedUser();
-        boolean isPatientOwner = appointment.getPatient().getId().equals(currentUser.getId());
+        boolean isPatientActor = isPatientActor(currentUser, appointment.getPatient().getId());
         boolean isStaff = currentUser.getRole() == UserRole.ADMIN || currentUser.getRole() == UserRole.RECEPTION;
 
-        if (!isPatientOwner && !isStaff) {
+        if (!isPatientActor && !isStaff) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to update this appointment");
         }
 
@@ -311,7 +316,7 @@ public class AppointmentService {
             }
 
             // A patient who moves an approved appointment needs a new approval.
-            if (isPatientOwner && !isStaff && appointment.getStatus() == AppointmentStatus.CONFIRMED) {
+            if (isPatientActor && !isStaff && appointment.getStatus() == AppointmentStatus.CONFIRMED) {
                 appointment.setStatus(AppointmentStatus.PENDING);
                 rescheduledFromConfirmedByPatient = true;
             }
@@ -356,10 +361,10 @@ public class AppointmentService {
         User currentUser = getAuthenticatedUser();
         boolean isAssignedDoctor = isAssignedDoctor(appointment, currentUser);
         boolean isStaff = currentUser.getRole() == UserRole.ADMIN || currentUser.getRole() == UserRole.RECEPTION;
-        boolean isPatientOwner = appointment.getPatient().getId().equals(currentUser.getId());
+        boolean isPatientActor = isPatientActor(currentUser, appointment.getPatient().getId());
 
         if (newStatus == AppointmentStatus.CANCELLED) {
-            if (!isPatientOwner && !isStaff && !isAssignedDoctor) {
+            if (!isPatientActor && !isStaff && !isAssignedDoctor) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to cancel this appointment");
             }
             if (appointment.getStatus() != AppointmentStatus.PENDING
@@ -385,7 +390,7 @@ public class AppointmentService {
         if (newStatus == AppointmentStatus.CANCELLED) {
             notifyCancellationOtherParties(saved, currentUser);
         } else if (newStatus == AppointmentStatus.COMPLETED) {
-            notificationHelper.notifyUser(
+            notificationHelper.notifyPatient(
                     saved.getPatient().getId(),
                     "Appointment completed",
                     "Your appointment" + targetLabel(saved) + " has been completed.",
@@ -416,7 +421,7 @@ public class AppointmentService {
 
         Appointment saved = appointmentRepository.save(appointment);
 
-        notificationHelper.notifyUser(
+        notificationHelper.notifyPatient(
                 saved.getPatient().getId(),
                 "Appointment approved",
                 "Your appointment" + targetLabel(saved) + " on " + formattedTime(saved) + " has been confirmed.",
@@ -454,7 +459,7 @@ public class AppointmentService {
 
         Appointment saved = appointmentRepository.save(appointment);
 
-        notificationHelper.notifyUser(
+        notificationHelper.notifyPatient(
                 saved.getPatient().getId(),
                 "Appointment rejected",
                 "Your appointment" + targetLabel(saved) + " on " + formattedTime(saved)
@@ -471,10 +476,10 @@ public class AppointmentService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
 
         User currentUser = getAuthenticatedUser();
-        boolean isPatientOwner = appointment.getPatient().getId().equals(currentUser.getId());
+        boolean isPatientActor = isPatientActor(currentUser, appointment.getPatient().getId());
         boolean isStaff = currentUser.getRole() == UserRole.ADMIN || currentUser.getRole() == UserRole.RECEPTION;
 
-        if (!isPatientOwner && !isStaff) {
+        if (!isPatientActor && !isStaff) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not allowed to cancel this appointment");
         }
 
@@ -567,6 +572,29 @@ public class AppointmentService {
         return user;
     }
 
+    private User resolveBookingPatient(User authenticated, Long requestedPatientId) {
+        if (requestedPatientId == null || requestedPatientId.equals(authenticated.getId())) {
+            return authenticated;
+        }
+        if (!patientAccessService.canAccessPatient(
+                authenticated.getId(), authenticated.getRole(), requestedPatientId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot book for this patient");
+        }
+        User patient = userRepository.findById(requestedPatientId)
+                .filter(User::isActive)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patient not found"));
+        if (patient.getRole() != UserRole.PATIENT) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selected user is not a patient");
+        }
+        return patient;
+    }
+
+    private boolean isPatientActor(User currentUser, Long appointmentPatientId) {
+        return currentUser.getRole() == UserRole.PATIENT
+                && patientAccessService.canAccessPatient(
+                        currentUser.getId(), currentUser.getRole(), appointmentPatientId);
+    }
+
     private User getAuthenticatedUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
@@ -638,8 +666,8 @@ public class AppointmentService {
 
     private void notifyCancellationOtherParties(Appointment saved, User actor) {
         String reason = reasonSuffix(saved.getCancellationReason());
-        if (!saved.getPatient().getId().equals(actor.getId())) {
-            notificationHelper.notifyUser(
+        if (!isPatientActor(actor, saved.getPatient().getId())) {
+            notificationHelper.notifyPatient(
                     saved.getPatient().getId(),
                     "Appointment cancelled",
                     "Your appointment" + targetLabel(saved) + " on " + formattedTime(saved) + " was cancelled." + reason,

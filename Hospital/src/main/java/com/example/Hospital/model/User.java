@@ -1,5 +1,7 @@
 package com.example.Hospital.model;
 
+import com.example.Hospital.model.enums.DependentRelationship;
+import com.example.Hospital.model.enums.Gender;
 import com.example.Hospital.model.enums.UserRole;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -7,12 +9,14 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(
         name = "users",
         indexes = {
-                @Index(name = "idx_user_role", columnList = "role")
+                @Index(name = "idx_user_role", columnList = "role"),
+                @Index(name = "idx_user_guardian", columnList = "guardian_user_id")
         }
 )
 @Getter
@@ -51,6 +55,21 @@ public class User {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "guardian_user_id")
+    private User guardian;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private DependentRelationship relationship;
+
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private Gender gender;
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt;

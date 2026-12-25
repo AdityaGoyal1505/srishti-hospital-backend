@@ -21,4 +21,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
 
     List<User> findByRoleInAndActiveTrue(Collection<UserRole> roles);
+
+    List<User> findByGuardian_IdAndActiveTrueOrderByCreatedAtAsc(Long guardianId);
+
+    long countByGuardian_IdAndActiveTrue(Long guardianId);
+
+    Optional<User> findByIdAndGuardian_Id(Long id, Long guardianId);
 }

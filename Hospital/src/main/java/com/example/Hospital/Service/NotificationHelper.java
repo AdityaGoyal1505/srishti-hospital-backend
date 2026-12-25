@@ -22,6 +22,11 @@ public class NotificationHelper {
 
     private final NotificationService notificationService;
     private final UserRepository userRepository;
+    private final PatientAccessService patientAccessService;
+
+    public void notifyPatient(Long patientUserId, String title, String message, NotificationType type) {
+        notifyUser(patientAccessService.notificationRecipientForPatient(patientUserId), title, message, type);
+    }
 
     public void notifyUser(Long userId, String title, String message, NotificationType type) {
         if (userId == null || userId <= 0) {

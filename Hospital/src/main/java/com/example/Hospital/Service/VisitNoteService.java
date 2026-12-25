@@ -30,15 +30,18 @@ public class VisitNoteService {
     private final AppointmentRepository appointmentRepository;
     private final UserRepository userRepository;
     private final NotificationHelper notificationHelper;
+    private final PatientAccessService patientAccessService;
 
     public VisitNoteService(VisitNoteRepository visitNoteRepository,
                             AppointmentRepository appointmentRepository,
                             UserRepository userRepository,
-                            NotificationHelper notificationHelper) {
+                            NotificationHelper notificationHelper,
+                            PatientAccessService patientAccessService) {
         this.visitNoteRepository = visitNoteRepository;
         this.appointmentRepository = appointmentRepository;
         this.userRepository = userRepository;
         this.notificationHelper = notificationHelper;
+        this.patientAccessService = patientAccessService;
     }
 
     @Transactional
@@ -81,7 +84,7 @@ public class VisitNoteService {
         note.setNotes(request.getNotes().trim());
 
         VisitNote saved = visitNoteRepository.save(note);
-        notificationHelper.notifyUser(
+        notificationHelper.notifyPatient(
                 saved.getPatient().getId(),
                 "New visit note added",
                 "Dr. " + doctor.getName() + " added a visit note for appointment #" + appointment.getId() + ".",
@@ -99,10 +102,12 @@ public class VisitNoteService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Visit note not found"));
 
         boolean isDoctorOwner = user.getRole() == UserRole.DOCTOR && note.getDoctor().getId().equals(user.getId());
-        boolean isPatientOwner = user.getRole() == UserRole.PATIENT && note.getPatient().getId().equals(user.getId());
+        boolean isPatientActor = user.getRole() == UserRole.PATIENT
+                && patientAccessService.canAccessPatient(
+                        user.getId(), user.getRole(), note.getPatient().getId());
         boolean isAdmin = user.getRole() == UserRole.ADMIN;
 
-        if (!isDoctorOwner && !isPatientOwner && !isAdmin) {
+        if (!isDoctorOwner && !isPatientActor && !isAdmin) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to view this visit note");
         }
 
@@ -114,7 +119,8 @@ public class VisitNoteService {
         User user = getAuthenticatedUser();
 
         boolean isAdmin = user.getRole() == UserRole.ADMIN;
-        boolean isOwnPatient = user.getRole() == UserRole.PATIENT && user.getId().equals(patientId);
+        boolean isOwnPatient = user.getRole() == UserRole.PATIENT
+                && patientAccessService.canAccessPatient(user.getId(), user.getRole(), patientId);
 
         if (!isAdmin && !isOwnPatient && user.getRole() != UserRole.DOCTOR) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You are not authorized to view these visit notes");

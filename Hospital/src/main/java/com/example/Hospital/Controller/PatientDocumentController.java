@@ -3,7 +3,9 @@ package com.example.Hospital.Controller;
 import com.example.Hospital.Config.CurrentUser;
 import com.example.Hospital.DTO.DocumentDownloadDTO;
 import com.example.Hospital.DTO.PatientDocumentResponseDTO;
+import com.example.Hospital.Service.PatientAccessService;
 import com.example.Hospital.Service.PatientDocumentService;
+import com.example.Hospital.model.enums.UserRole;
 import com.example.Hospital.exception.ResourceNotFoundException;
 import com.example.Hospital.model.enums.DocumentType;
 import java.nio.charset.StandardCharsets;
@@ -28,22 +30,25 @@ import org.springframework.web.multipart.MultipartFile;
 public class PatientDocumentController {
 
     private final PatientDocumentService documentService;
+    private final PatientAccessService patientAccessService;
 
-    // ---------- who may touch what ----------
-
-    // Staff may use any patient's documents. A patient only their own.
-    private static boolean canAccess(Long patientId) {
-        return CurrentUser.isStaff() || CurrentUser.id().equals(patientId);
+    private boolean canAccess(Long patientId) {
+        if (CurrentUser.isStaff()) {
+            return true;
+        }
+        if (CurrentUser.hasRole("PATIENT")) {
+            return patientAccessService.canAccessPatient(
+                    CurrentUser.id(), UserRole.PATIENT, patientId);
+        }
+        return false;
     }
 
-    // For addresses that contain a patient id.
-    private static void requirePatientAccess(Long patientId) {
+    private void requirePatientAccess(Long patientId) {
         if (!canAccess(patientId)) {
             throw new AccessDeniedException("You can only access your own documents");
         }
     }
 
-    // For addresses that contain a document id. Someone else's document looks like "not found".
     private PatientDocumentResponseDTO requireDocumentAccess(Long documentId) {
         PatientDocumentResponseDTO document = documentService.getById(documentId);
         if (!canAccess(document.getPatientId())) {

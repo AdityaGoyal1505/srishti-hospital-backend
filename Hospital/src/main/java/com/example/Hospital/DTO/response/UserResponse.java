@@ -1,12 +1,14 @@
 
 package com.example.Hospital.DTO.response;
 
+import com.example.Hospital.model.enums.Gender;
 import com.example.Hospital.model.enums.UserRole;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Getter
 @Setter
@@ -25,4 +27,7 @@ public class UserResponse {
     private boolean profileCompleted;
     private boolean active;
     private Instant createdAt;
+
+    private LocalDate dateOfBirth;
+    private Gender gender;
 }
