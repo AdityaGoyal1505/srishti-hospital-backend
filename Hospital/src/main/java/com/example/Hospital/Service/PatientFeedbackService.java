@@ -130,7 +130,9 @@ public class PatientFeedbackService {
     @Transactional(readOnly = true)
     public Page<PatientFeedbackResponse> getAll(Pageable pageable) {
         User actor = getAuthenticatedUser();
-        if (actor.getRole() != UserRole.ADMIN && actor.getRole() != UserRole.RECEPTION) {
+        if (actor.getRole() != UserRole.ADMIN
+                && actor.getRole() != UserRole.RECEPTION
+                && actor.getRole() != UserRole.SUB_ADMIN) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Staff access required");
         }
         return patientFeedbackRepository.findAll(pageable).map(this::toResponse);

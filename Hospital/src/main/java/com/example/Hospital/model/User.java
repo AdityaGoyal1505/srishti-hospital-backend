@@ -2,7 +2,11 @@ package com.example.Hospital.model;
 
 import com.example.Hospital.model.enums.DependentRelationship;
 import com.example.Hospital.model.enums.Gender;
+import com.example.Hospital.model.enums.StaffPermission;
 import com.example.Hospital.model.enums.UserRole;
+
+import java.util.HashSet;
+import java.util.Set;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -70,6 +74,14 @@ public class User {
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private Gender gender;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            name = "user_staff_permissions",
+            joinColumns = @JoinColumn(name = "user_id"))
+    @Enumerated(EnumType.STRING)
+    @Column(name = "permission", length = 30)
+    private Set<StaffPermission> staffPermissions = new HashSet<>();
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt;

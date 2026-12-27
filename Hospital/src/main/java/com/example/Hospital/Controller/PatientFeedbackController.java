@@ -40,7 +40,7 @@ public class PatientFeedbackController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTION')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPTION', 'SUB_ADMIN')")
     public ResponseEntity<Page<PatientFeedbackResponse>> getAll(
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
             Pageable pageable) {

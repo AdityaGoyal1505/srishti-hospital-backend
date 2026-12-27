@@ -119,6 +119,10 @@ public class UserProfileService {
 
         response.setDateOfBirth(user.getDateOfBirth());
         response.setGender(user.getGender());
+        response.setStaffPermissions(
+                user.getStaffPermissions() == null
+                        ? null
+                        : java.util.List.copyOf(user.getStaffPermissions()));
 
         return response;
     }

@@ -1397,11 +1397,14 @@ Requires `Authorization: Bearer <token>` with `role: "ADMIN"`.
   "name": "Dr. Robert Chen",
   "email": "robert.chen@hospital.com",
   "phone": "+919811122233",
-  "role": "DOCTOR",
+  "role": "SUB_ADMIN",
   "departmentId": 3,
-  "active": true
+  "active": true,
+  "staffPermissions": ["BOOKINGS", "FEEDBACK"]
 }
 ```
+
+`staffPermissions` applies only when `role` is `SUB_ADMIN`. Values: `BOOKINGS`, `PATIENTS`, `ORDERS`, `SCHEDULES`, `ENQUIRIES`, `FEEDBACK`, `CATALOGUE` (at least one required). Sub-admins use OTP login; permissions apply on the next request (no re-login needed). `GET /api/users/me` returns `staffPermissions` for sub-admin users.
 * **Response `200 OK`**: Updated user object.
 
 ---
