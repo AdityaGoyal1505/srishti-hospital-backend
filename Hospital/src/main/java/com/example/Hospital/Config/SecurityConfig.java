@@ -103,6 +103,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/appointments/**").authenticated()
                         .requestMatchers("/api/visit-notes/**").authenticated()
+                        .requestMatchers("/api/feedback/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2

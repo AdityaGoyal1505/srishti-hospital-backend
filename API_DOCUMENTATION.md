@@ -1659,6 +1659,55 @@ General enquiries allow prospective or existing patients to ask general hospital
 
 ---
 
+## Patient Feedback Endpoints (`/api/feedback`)
+
+Patients submit star ratings and comments after visits. Booking-specific feedback is limited to **one submission per appointment**; general feedback omits `appointmentId`.
+
+### Submit feedback
+* **Method**: `POST`
+* **Path**: `/api/feedback`
+* **Authentication**: Bearer token (`PATIENT`)
+* **Request Body**:
+```json
+{
+  "appointmentId": 42,
+  "patientId": 5,
+  "rating": 4,
+  "topic": "DOCTOR_VISIT",
+  "message": "The consultation was helpful and on time."
+}
+```
+* **`topic` values**: `OVERALL_EXPERIENCE`, `DOCTOR_VISIT`, `APP_AND_BOOKING`, `STAFF_AND_RECEPTION`, `FACILITIES`, `OTHER`
+* **`appointmentId`**: Optional. When set, the appointment must be `COMPLETED` and belong to `patientId`.
+* **Response `201 Created`**: `PatientFeedbackResponse` with `id`, `patientId`, `patientName`, `appointmentId`, `rating`, `topic`, `message`, `createdAt`, `updatedAt`.
+
+### List my feedback
+* **Method**: `GET`
+* **Path**: `/api/feedback/my`
+* **Authentication**: Bearer token (`PATIENT`)
+* **Response `200 OK`**: `PatientFeedbackResponse[]` for the caller and any dependents they manage.
+
+### Feedback for a booking
+* **Method**: `GET`
+* **Path**: `/api/feedback/appointment/{appointmentId}`
+* **Authentication**: Bearer token (patient with access to the booking, or staff)
+* **Response `200 OK`**: `PatientFeedbackResponse` or `404` if none submitted.
+
+### Staff: list all feedback (paginated)
+* **Method**: `GET`
+* **Path**: `/api/feedback`
+* **Authentication**: `ADMIN` or `RECEPTION`
+* **Query Parameters**: `page`, `size`, `sort` (default `createdAt,desc`)
+* **Response `200 OK`**: Spring Data `Page<PatientFeedbackResponse>`.
+
+### Get feedback by id
+* **Method**: `GET`
+* **Path**: `/api/feedback/{id}`
+* **Authentication**: Owner patient (or guardian), or staff
+* **Response `200 OK`**: `PatientFeedbackResponse`.
+
+---
+
 ## 16. Medicine Catalog & Inventory Endpoints (`/api/medicines`)
 
 Manages the hospital pharmacy inventory, medication pricing, prescription requirements, and real-time stock levels.
