@@ -19,7 +19,8 @@ public class NoOpPushSender implements PushSender {
 
     @Override
     public PushResult send(String deviceToken, String title, String body, Map<String, String> data) {
-        log.info("Push skipped (push is disabled)");
+        log.warn(
+                "Push skipped (set APP_PUSH_ENABLED=true and restart to deliver via Expo Push API)");
         return PushResult.SKIPPED;
     }
 }

@@ -9,6 +9,9 @@ public interface NotificationService {
 
     NotificationResponseDTO create(Long userId, String title, String message, NotificationType type);
 
+    NotificationResponseDTO create(
+            Long userId, String title, String message, NotificationType type, String imageUrl);
+
     NotificationResponseDTO getById(Long userId, Long notificationId);
 
     Page<NotificationResponseDTO> list(Long userId, boolean unreadOnly, Pageable pageable);

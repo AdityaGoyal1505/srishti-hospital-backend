@@ -2030,6 +2030,7 @@ Manages client push device tokens and in-app notifications for appointment remin
       "title": "Order Confirmed",
       "message": "Your medicine order ORD-20261106-9281A has been verified and confirmed.",
       "type": "ORDER_STATUS",
+      "imageUrl": null,
       "read": false,
       "createdAt": "2026-11-06T18:26:00Z"
     }
@@ -2075,6 +2076,40 @@ Manages client push device tokens and in-app notifications for appointment remin
 * **Path**: `/api/notifications/{id}`
 * **Authentication**: Bearer token (Authenticated User)
 * **Response**: `204 No Content`
+
+---
+
+### 19.9 Broadcast notification (Admin)
+* **Method**: `POST`
+* **Path**: `/api/notifications/broadcast`
+* **Authentication**: Bearer token
+* **JSON** (`Content-Type: application/json`) — text only:
+```json
+{
+  "title": "Holiday hours",
+  "message": "Outpatient desk closes at 4 PM on 31 Dec.",
+  "audience": "ALL"
+}
+```
+* **Multipart** (`Content-Type: multipart/form-data`) — optional image (`file`, JPG/PNG/WebP, max 5 MB) plus parts `title`, `message`, `audience`. Image is stored under `/api/uploads/notifications/` and attached to each in-app notification; push uses Expo `richContent.image` ([docs](https://docs.expo.dev/push-notifications/sending-notifications/)).
+* **Audience** (`NotificationBroadcastAudience`): `ALL` (all roles with a push token, **including the sender**), `PATIENTS`, `DOCTORS`, or `RECEPTION`
+* **Behavior**: Targets only active users who registered a device token via `POST /api/devices/register` (push enabled in the app). Creates an in-app `GENERAL` notification per recipient and triggers push delivery when `APP_PUSH_ENABLED=true`. Appends a row to broadcast history.
+* **Authorization**: `ADMIN`, `RECEPTION`, or `SUB_ADMIN` with staff permission `NOTIFICATIONS`
+* **Response `200 OK`**:
+```json
+{
+  "recipientCount": 12,
+  "deviceCount": 14
+}
+```
+* `recipientCount`: distinct users notified · `deviceCount`: registered devices messaged
+
+### 19.10 List broadcast history (Admin / Notifications permission)
+* **Method**: `GET`
+* **Path**: `/api/notifications/broadcast/history`
+* **Authentication**: Bearer token (`ADMIN`, or `SUB_ADMIN` with `NOTIFICATIONS`)
+* **Query**: `page` (default `0`), `size` (default `20`), `sort` (default `createdAt,desc`)
+* **Response `200 OK`**: Page of `NotificationBroadcastHistoryDTO` (`id`, `title`, `message`, `audience`, `sentByName`, `recipientCount`, `deviceCount`, `createdAt`)
 
 ---
 

@@ -7,5 +7,6 @@ public record NotificationCreatedEvent(
         Long notificationId,
         String title,
         String message,
-        NotificationType type) {
+        NotificationType type,
+        String imageUrl) {
 }

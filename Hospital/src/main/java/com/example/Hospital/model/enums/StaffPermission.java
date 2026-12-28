@@ -7,5 +7,6 @@ public enum StaffPermission {
     SCHEDULES,
     ENQUIRIES,
     FEEDBACK,
-    CATALOGUE
+    CATALOGUE,
+    NOTIFICATIONS
 }

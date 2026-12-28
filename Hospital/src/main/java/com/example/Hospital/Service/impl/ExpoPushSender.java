@@ -49,6 +49,16 @@ public class ExpoPushSender implements PushSender {
     @Override
     public PushResult send(
             String deviceToken, String title, String body, Map<String, String> data) {
+        return send(deviceToken, title, body, data, null);
+    }
+
+    @Override
+    public PushResult send(
+            String deviceToken,
+            String title,
+            String body,
+            Map<String, String> data,
+            String imageUrl) {
         if (deviceToken == null || deviceToken.isBlank()) {
             return PushResult.FAILED;
         }
@@ -58,7 +68,12 @@ public class ExpoPushSender implements PushSender {
         payload.put("title", clamp(title, MAX_TITLE));
         payload.put("body", clamp(body, MAX_BODY));
         payload.put("sound", "default");
+        payload.put("priority", "high");
         payload.put("channelId", "default");
+        if (imageUrl != null && !imageUrl.isBlank()) {
+            payload.put("mutableContent", true);
+            payload.put("richContent", Map.of("image", imageUrl.trim()));
+        }
         if (data != null && !data.isEmpty()) {
             payload.put("data", data);
         }
@@ -82,8 +97,11 @@ public class ExpoPushSender implements PushSender {
             }
 
             JsonNode root = objectMapper.readTree(response.body());
-            JsonNode ticket = root.path("data").path(0);
-            if (!"error".equals(ticket.path("status").asText())) {
+            JsonNode dataNode = root.path("data");
+            JsonNode ticket = dataNode.isArray() ? dataNode.path(0) : dataNode;
+            String status = ticket.path("status").asText("");
+            if ("ok".equals(status) || (!status.isEmpty() && !"error".equals(status))) {
+                log.debug("Expo push accepted for token tail {}", tail(deviceToken));
                 return PushResult.SENT;
             }
             String error = ticket.path("details").path("error").asText(ticket.path("message").asText());
