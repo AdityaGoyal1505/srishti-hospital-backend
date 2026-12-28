@@ -8,7 +8,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -20,19 +20,20 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    private final HospitalJwtAuthoritiesConverter hospitalJwtAuthoritiesConverter;
+    private final StaffPermissionFilter staffPermissionFilter;
+
+    public SecurityConfig(
+            HospitalJwtAuthoritiesConverter hospitalJwtAuthoritiesConverter,
+            StaffPermissionFilter staffPermissionFilter) {
+        this.hospitalJwtAuthoritiesConverter = hospitalJwtAuthoritiesConverter;
+        this.staffPermissionFilter = staffPermissionFilter;
+    }
+
     @Bean
     public JwtAuthenticationConverter jwtAuthenticationConverter() {
-        JwtGrantedAuthoritiesConverter authoritiesConverter =
-                new JwtGrantedAuthoritiesConverter();
-
-        authoritiesConverter.setAuthoritiesClaimName("role");
-        authoritiesConverter.setAuthorityPrefix("ROLE_");
-
-        JwtAuthenticationConverter jwtConverter =
-                new JwtAuthenticationConverter();
-
-        jwtConverter.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
-
+        JwtAuthenticationConverter jwtConverter = new JwtAuthenticationConverter();
+        jwtConverter.setJwtGrantedAuthoritiesConverter(hospitalJwtAuthoritiesConverter);
         return jwtConverter;
     }
 
@@ -71,9 +72,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/packages/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/home-nursing-services/**").permitAll()
                         // Medicines: the catalogue is public, staff-only things come first
-                        .requestMatchers(HttpMethod.GET, "/api/medicines/admin", "/api/medicines/low-stock").hasAnyRole("ADMIN", "RECEPTION")
+                        .requestMatchers(HttpMethod.GET, "/api/medicines/admin", "/api/medicines/low-stock").hasAnyRole("ADMIN", "RECEPTION", "SUB_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/medicines", "/api/medicines/{id}").permitAll()
-                        .requestMatchers("/api/medicines/**").hasAnyRole("ADMIN", "RECEPTION")
+                        .requestMatchers("/api/medicines/**").hasAnyRole("ADMIN", "RECEPTION", "SUB_ADMIN")
                         // Orders, documents, notifications, devices: a login is needed (owner checks come in the next step)
                         .requestMatchers("/api/medicine-orders/**").authenticated()
                         .requestMatchers("/api/patients/**").authenticated()
@@ -82,7 +83,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/devices/**").authenticated()
                         // FAQs: reading is public, managing is for admins only
                         .requestMatchers(HttpMethod.GET, "/api/faqs").permitAll()
-                        .requestMatchers("/api/faqs/**").hasRole("ADMIN")
+                        .requestMatchers("/api/faqs/**").hasAnyRole("ADMIN", "SUB_ADMIN")
                         // Blogs and patient stories: reading is public, managing is for admins only
                         .requestMatchers(HttpMethod.GET, "/api/blogs/**", "/api/patient-stories/**").permitAll()
                         .requestMatchers("/api/blogs/**", "/api/patient-stories/**").hasRole("ADMIN")
@@ -91,10 +92,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/enquiries").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/enquiries/package").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/enquiries/my").authenticated()
-                        .requestMatchers("/api/enquiries/**").hasAnyRole("ADMIN", "RECEPTION")
+                        .requestMatchers("/api/enquiries/**").hasAnyRole("ADMIN", "RECEPTION", "SUB_ADMIN")
                         // Protected APIs
-                        .requestMatchers("/api/packages/**").hasAnyRole("ADMIN", "RECEPTION")
-                        .requestMatchers("/api/home-nursing-services/**").hasAnyRole("ADMIN", "RECEPTION")
+                        .requestMatchers("/api/packages/**").hasAnyRole("ADMIN", "RECEPTION", "SUB_ADMIN")
+                        .requestMatchers("/api/home-nursing-services/**").hasAnyRole("ADMIN", "RECEPTION", "SUB_ADMIN")
+                        .requestMatchers("/api/departments/**").hasAnyRole("ADMIN", "RECEPTION", "SUB_ADMIN")
+                        .requestMatchers("/api/hospital-services/**").hasAnyRole("ADMIN", "RECEPTION", "SUB_ADMIN")
                         .requestMatchers("/api/home-nursing-requests/**").authenticated()
                         .requestMatchers("/api/package-enquiries/**").authenticated()
                         .requestMatchers("/api/users/**").authenticated()
@@ -103,6 +106,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/appointments/**").authenticated()
                         .requestMatchers("/api/visit-notes/**").authenticated()
+                        .requestMatchers("/api/feedback/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2
@@ -111,7 +115,8 @@ public class SecurityConfig {
                         )
                 )
                 .formLogin(form -> form.disable())
-                .httpBasic(basic -> basic.disable());
+                .httpBasic(basic -> basic.disable())
+                .addFilterAfter(staffPermissionFilter, BearerTokenAuthenticationFilter.class);
 
         return http.build();
     }

@@ -1,8 +1,11 @@
 package com.example.Hospital.DTO.request;
 
+import com.example.Hospital.model.enums.StaffPermission;
 import com.example.Hospital.model.enums.UserRole;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
+
+import java.util.List;
 
 public record UpdateUserRequest(
         @Size(max = 120, message = "Name must not exceed 120 characters")
@@ -19,5 +22,7 @@ public record UpdateUserRequest(
 
         Long departmentId,
 
-        Boolean active
+        Boolean active,
+
+        List<StaffPermission> staffPermissions
 ) {}

@@ -2,7 +2,10 @@
 package com.example.Hospital.DTO.response;
 
 import com.example.Hospital.model.enums.Gender;
+import com.example.Hospital.model.enums.StaffPermission;
 import com.example.Hospital.model.enums.UserRole;
+
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
@@ -30,4 +33,6 @@ public class UserResponse {
 
     private LocalDate dateOfBirth;
     private Gender gender;
+
+    private List<StaffPermission> staffPermissions;
 }

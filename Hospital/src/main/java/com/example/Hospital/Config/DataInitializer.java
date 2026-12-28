@@ -79,6 +79,27 @@ public class DataInitializer {
                 log.debug("Note on department name constraint update: {}", e.getMessage());
             }
 
+            // SUB_ADMIN is a valid UserRole in the app. Older databases may still have
+            // users_role_check that only allows ADMIN, DOCTOR, RECEPTION, PATIENT.
+            try {
+                jdbcTemplate.execute("""
+                        DO $$
+                        DECLARE r record;
+                        BEGIN
+                            FOR r IN SELECT conname FROM pg_constraint
+                                     WHERE conrelid = 'users'::regclass
+                                       AND contype = 'c'
+                                       AND pg_get_constraintdef(oid) ILIKE '%role%'
+                            LOOP
+                                EXECUTE format('ALTER TABLE users DROP CONSTRAINT %I', r.conname);
+                            END LOOP;
+                        END $$;
+                        """);
+                log.info("Users role check constraint is up to date");
+            } catch (Exception e) {
+                log.debug("Note on users role constraint update: {}", e.getMessage());
+            }
+
             // Seed initial departments only on a brand new, empty table
             if (departmentRepository.count() == 0) {
                 List<String> defaultDepartments = List.of(

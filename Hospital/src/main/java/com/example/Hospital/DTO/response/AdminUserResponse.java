@@ -1,7 +1,10 @@
 
 package com.example.Hospital.DTO.response;
 
+import com.example.Hospital.model.enums.StaffPermission;
+
 import java.time.Instant;
+import java.util.List;
 
 public record AdminUserResponse(
         Long id,
@@ -12,6 +15,7 @@ public record AdminUserResponse(
         Long departmentId,
         boolean active,
         boolean profileCompleted,
-        Instant createdAt
+        Instant createdAt,
+        List<StaffPermission> staffPermissions
 ) {
 }

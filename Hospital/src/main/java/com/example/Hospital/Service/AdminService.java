@@ -7,7 +7,12 @@ import com.example.Hospital.Repository.DepartmentRepository;
 import com.example.Hospital.Repository.UserRepository;
 import com.example.Hospital.model.Department;
 import com.example.Hospital.model.User;
+import com.example.Hospital.model.enums.StaffPermission;
 import com.example.Hospital.model.enums.UserRole;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -65,6 +70,9 @@ public class AdminService {
         user.setDepartment(department);
         user.setActive(true);
         user.setProfileCompleted(false);
+        if (role == UserRole.SUB_ADMIN) {
+            applyStaffPermissions(user, request.staffPermissions());
+        }
 
         User savedUser = userRepository.save(user);
         return toResponse(savedUser);
@@ -116,7 +124,20 @@ public class AdminService {
         }
 
         if (request.role() != null) {
+            if (request.role() == UserRole.ADMIN && user.getRole() != UserRole.ADMIN) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin role cannot be assigned through this endpoint");
+            }
             user.setRole(request.role());
+            if (request.role() != UserRole.SUB_ADMIN) {
+                user.getStaffPermissions().clear();
+            }
+        }
+
+        if (request.staffPermissions() != null) {
+            if (user.getRole() != UserRole.SUB_ADMIN) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Permissions apply only to sub-admin accounts");
+            }
+            applyStaffPermissions(user, request.staffPermissions());
         }
 
         if (request.departmentId() != null) {
@@ -149,6 +170,19 @@ public class AdminService {
         userRepository.delete(user);
     }
 
+    private void applyStaffPermissions(User user, List<StaffPermission> permissions) {
+        Set<StaffPermission> next = new HashSet<>();
+        if (permissions != null) {
+            next.addAll(permissions);
+        }
+        if (next.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Select at least one area for a sub-admin account");
+        }
+        user.getStaffPermissions().clear();
+        user.getStaffPermissions().addAll(next);
+    }
+
     private AdminUserResponse toResponse(User user) {
         return new AdminUserResponse(
                 user.getId(),
@@ -159,7 +193,7 @@ public class AdminService {
                 user.getDepartment() == null ? null : user.getDepartment().getId(),
                 user.isActive(),
                 user.isProfileCompleted(),
-                user.getCreatedAt()
-        );
+                user.getCreatedAt(),
+                List.copyOf(user.getStaffPermissions()));
     }
 }
