@@ -11,6 +11,7 @@ public class NotificationResponseDTO {
     private Long id;
     private String title;
     private String message;
+    private String imageUrl;
     private NotificationType type;
     private boolean read;
     private Instant createdAt;

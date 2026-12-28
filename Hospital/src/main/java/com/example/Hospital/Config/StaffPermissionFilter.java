@@ -39,6 +39,16 @@ public class StaffPermissionFilter extends OncePerRequestFilter {
         }
 
         String path = request.getRequestURI();
+        if (path.startsWith("/api/notifications/broadcast")) {
+            if (!hasPermission(auth, StaffPermission.NOTIFICATIONS)) {
+                response.sendError(
+                        HttpServletResponse.SC_FORBIDDEN,
+                        "Missing staff permission: NOTIFICATIONS");
+                return;
+            }
+            filterChain.doFilter(request, response);
+            return;
+        }
         if (path.startsWith("/api/users/me")
                 || path.startsWith("/api/notifications")
                 || path.startsWith("/api/devices")

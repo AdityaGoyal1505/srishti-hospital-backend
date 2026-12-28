@@ -29,6 +29,7 @@ public class NotificationServiceImpl implements NotificationService {
         dto.setId(notification.getId());
         dto.setTitle(notification.getTitle());
         dto.setMessage(notification.getMessage());
+        dto.setImageUrl(notification.getImageUrl());
         dto.setType(notification.getType());
         dto.setRead(notification.isRead());
         dto.setCreatedAt(notification.getCreatedAt());
@@ -45,6 +46,13 @@ public class NotificationServiceImpl implements NotificationService {
     @Transactional
     public NotificationResponseDTO create(
             Long userId, String title, String message, NotificationType type) {
+        return create(userId, title, message, type, null);
+    }
+
+    @Override
+    @Transactional
+    public NotificationResponseDTO create(
+            Long userId, String title, String message, NotificationType type, String imageUrl) {
 
         requirePositive(userId);
         if (type == null) {
@@ -72,6 +80,9 @@ public class NotificationServiceImpl implements NotificationService {
         notification.setMessage(cleanMessage);
         notification.setType(type);
         notification.setRead(false);
+        if (imageUrl != null && !imageUrl.isBlank()) {
+            notification.setImageUrl(imageUrl.trim());
+        }
 
         Notification saved = notificationRepository.save(notification);
         eventPublisher.publishEvent(new NotificationCreatedEvent(
@@ -79,7 +90,8 @@ public class NotificationServiceImpl implements NotificationService {
                 saved.getId(),
                 saved.getTitle(),
                 saved.getMessage(),
-                saved.getType()));
+                saved.getType(),
+                saved.getImageUrl()));
         return toResponse(saved);
     }
 
