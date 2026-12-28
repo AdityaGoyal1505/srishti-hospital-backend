@@ -2,9 +2,11 @@ package com.example.Hospital.Config;
 
 import com.example.Hospital.Repository.DepartmentRepository;
 import com.example.Hospital.Repository.MedicalPackageRepository;
+import com.example.Hospital.Repository.PatientStoryRepository;
 import com.example.Hospital.Repository.UserRepository;
 import com.example.Hospital.model.Department;
 import com.example.Hospital.model.MedicalPackage;
+import com.example.Hospital.model.PatientStory;
 import com.example.Hospital.model.User;
 
 import com.example.Hospital.model.enums.UserRole;
@@ -16,7 +18,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 
 @Configuration
 public class DataInitializer {
@@ -27,6 +32,7 @@ public class DataInitializer {
     public CommandLineRunner initDefaultUsersAndPackages(UserRepository userRepository,
                                                          MedicalPackageRepository medicalPackageRepository,
                                                          DepartmentRepository departmentRepository,
+                                                         PatientStoryRepository patientStoryRepository,
                                                          JdbcTemplate jdbcTemplate) {
         return args -> {
             // Ensure departments table name column length is varchar(60) if table already exists
@@ -182,7 +188,75 @@ public class DataInitializer {
                 medicalPackageRepository.saveAll(initialPackages);
                 log.info("Seeded {} initial medical packages successfully", initialPackages.size());
             }
+
+            if (patientStoryRepository.count() == 0) {
+                Optional<Department> ortho = departmentRepository.findAll().stream()
+                        .filter(d -> "ORTHOPAEDICS".equalsIgnoreCase(d.getName()))
+                        .findFirst();
+                Optional<Department> obs = departmentRepository.findAll().stream()
+                        .filter(d -> d.getName() != null && d.getName().contains("GYNAECOLOGY"))
+                        .findFirst();
+                Optional<Department> lap = departmentRepository.findAll().stream()
+                        .filter(d -> d.getName() != null && d.getName().contains("LAPAROSCOPIC"))
+                        .findFirst();
+
+                Instant published = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+                List<PatientStory> stories = List.of(
+                        seedStory("Meera S.", "Knee replacement", ortho.orElse(null),
+                                "Orthopaedics",
+                                "I was walking comfortably within two weeks of surgery.",
+                                "https://picsum.photos/seed/srishti-local-1/800/450",
+                                "https://www.youtube.com/watch?v=LXb3EKWsInQ",
+                                92, 1, published.minus(40, ChronoUnit.DAYS)),
+                        seedStory("Rohan K.", "Laparoscopic gallbladder surgery", lap.orElse(null),
+                                "Laparoscopic surgery",
+                                "The team explained every step — I felt safe throughout.",
+                                "https://picsum.photos/seed/srishti-local-2/800/450",
+                                "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+                                58, 2, published.minus(25, ChronoUnit.DAYS)),
+                        seedStory("Anita P.", "High-risk pregnancy care", obs.orElse(null),
+                                "Obstetrics & gynaecology",
+                                "They treated me like family from the first visit.",
+                                "https://picsum.photos/seed/srishti-local-3/800/450",
+                                "https://www.youtube.com/watch?v=9No-FiEInLA",
+                                110, 3, published.minus(10, ChronoUnit.DAYS)),
+                        seedStory("Vikram D.", "Respiratory follow-up", null,
+                                "Pulmonology",
+                                "Breathing exercises and follow-ups were well organised.",
+                                "https://picsum.photos/seed/srishti-local-4/800/450",
+                                "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+                                76, 4, published.minus(5, ChronoUnit.DAYS))
+                );
+                patientStoryRepository.saveAll(stories);
+                log.info("Seeded {} demo patient stories", stories.size());
+            }
         };
+    }
+
+    private PatientStory seedStory(String patientName,
+                                   String treatment,
+                                   Department department,
+                                   String departmentLabel,
+                                   String quote,
+                                   String posterUrl,
+                                   String videoUrl,
+                                   int durationSeconds,
+                                   int displayOrder,
+                                   Instant publishedAt) {
+        PatientStory story = new PatientStory();
+        story.setPatientName(patientName);
+        story.setTreatment(treatment);
+        story.setDepartment(department);
+        story.setDepartmentName(departmentLabel);
+        story.setQuote(quote);
+        story.setPosterUrl(posterUrl);
+        story.setVideoUrl(videoUrl);
+        story.setDurationSeconds(durationSeconds);
+        story.setConsentGiven(true);
+        story.setDisplayOrder(displayOrder);
+        story.setActive(true);
+        story.setPublishedAt(publishedAt);
+        return story;
     }
 
     private MedicalPackage createPackage(String name, String description, BigDecimal price) {

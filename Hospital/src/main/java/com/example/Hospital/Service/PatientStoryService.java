@@ -10,6 +10,7 @@ import com.example.Hospital.model.PatientStory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -26,11 +27,18 @@ public class PatientStoryService {
 
     private final PatientStoryRepository storyRepository;
     private final DepartmentRepository departmentRepository;
+    private final String patientStoryMediaBaseUrl;
 
     public PatientStoryService(PatientStoryRepository storyRepository,
-                               DepartmentRepository departmentRepository) {
+                               DepartmentRepository departmentRepository,
+                               @Value("${patient.story.media.base-url}") String patientStoryMediaBaseUrl) {
         this.storyRepository = storyRepository;
         this.departmentRepository = departmentRepository;
+        this.patientStoryMediaBaseUrl = patientStoryMediaBaseUrl == null
+                ? ""
+                : (patientStoryMediaBaseUrl.endsWith("/")
+                        ? patientStoryMediaBaseUrl.substring(0, patientStoryMediaBaseUrl.length() - 1)
+                        : patientStoryMediaBaseUrl);
     }
 
     /**
@@ -97,8 +105,10 @@ public class PatientStoryService {
 
     private void applyFields(PatientStory story, PatientStoryRequest request, boolean creating) {
         // Links first, so a bad link fails before anything is changed.
-        String posterUrl = ContentUrlValidator.requireHttpsUrl(request.posterUrl(), "Poster URL");
-        String videoUrl = ContentUrlValidator.requireVideoUrl(request.videoUrl(), "Video URL");
+        String posterUrl = ContentUrlValidator.requirePosterUrl(
+                request.posterUrl(), "Poster URL", patientStoryMediaBaseUrl);
+        String videoUrl = ContentUrlValidator.requireVideoUrl(
+                request.videoUrl(), "Video URL", patientStoryMediaBaseUrl);
 
         Department department = null;
         if (request.departmentId() != null) {
