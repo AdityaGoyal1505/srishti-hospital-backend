@@ -31,7 +31,20 @@ public final class ContentUrlValidator {
 
     // A YouTube link, or an https link to an .mp4 file. Returns the trimmed value.
     public static String requireVideoUrl(String value, String label) {
-        URI uri = parseHttps(value, label);
+        return requireVideoUrl(value, label, null);
+    }
+
+  // Hosted upload, YouTube, or external https .mp4.
+    public static String requireVideoUrl(String value, String label, String hostedMediaBaseUrl) {
+        String trimmed = value == null ? "" : value.trim();
+        if (isHostedMedia(trimmed, hostedMediaBaseUrl)) {
+            String path = pathLower(trimmed);
+            if (!path.endsWith(".mp4")) {
+                throw bad(label + " must point to an uploaded .mp4 video");
+            }
+            return trimmed;
+        }
+        URI uri = parseHttps(trimmed, label);
 
         String host = uri.getHost().toLowerCase(Locale.ROOT);
         String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
@@ -39,9 +52,17 @@ public final class ContentUrlValidator {
         boolean youtube = YOUTUBE_HOSTS.contains(host);
         boolean mp4 = path.endsWith(".mp4");
         if (!youtube && !mp4) {
-            throw bad(label + " must be a YouTube link or an https link to an .mp4 file");
+            throw bad(label + " must be a YouTube link, an uploaded video, or an https link to an .mp4 file");
         }
-        return value.trim();
+        return trimmed;
+    }
+
+    public static String requirePosterUrl(String value, String label, String hostedMediaBaseUrl) {
+        String trimmed = value == null ? "" : value.trim();
+        if (isHostedMedia(trimmed, hostedMediaBaseUrl)) {
+            return trimmed;
+        }
+        return requireHttpsUrl(value, label);
     }
 
     private static URI parseHttps(String value, String label) {
@@ -66,6 +87,25 @@ public final class ContentUrlValidator {
             throw bad(label + " must be a full https URL");
         }
         return uri;
+    }
+
+    private static boolean isHostedMedia(String url, String hostedMediaBaseUrl) {
+        if (hostedMediaBaseUrl == null || hostedMediaBaseUrl.isBlank()) {
+            return false;
+        }
+        String base = hostedMediaBaseUrl.endsWith("/")
+                ? hostedMediaBaseUrl.substring(0, hostedMediaBaseUrl.length() - 1)
+                : hostedMediaBaseUrl;
+        return url.equals(base) || url.startsWith(base + "/");
+    }
+
+    private static String pathLower(String url) {
+        try {
+            URI uri = new URI(url);
+            return uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+        } catch (URISyntaxException e) {
+            return "";
+        }
     }
 
     private static ResponseStatusException bad(String message) {

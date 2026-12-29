@@ -2444,11 +2444,30 @@ Manages consented patient video stories/testimonials.
 * **Access**: Public (stories that are inactive or lack `consentGiven` return `404` for non-admin callers)
 * **Response `200 OK`**: `PatientStoryResponse`.
 
-### 23.3 Create Patient Story
+### 23.3 Upload Patient Story Poster (Admin)
+* **Method**: `POST`
+* **Path**: `/api/patient-stories/media/poster`
+* **Access**: `ADMIN`
+* **Content-Type**: `multipart/form-data`
+* **Form field**: `file` — JPG, PNG, or WebP up to **5 MB**
+* **Response `200 OK`**: `{ "url": "https://…/api/uploads/patient-stories/story-poster-….jpg" }`
+* Served at `GET /api/uploads/patient-stories/{filename}` (public).
+
+### 23.4 Upload Patient Story Video (Admin)
+* **Method**: `POST`
+* **Path**: `/api/patient-stories/media/video`
+* **Access**: `ADMIN`
+* **Content-Type**: `multipart/form-data`
+* **Form field**: `file` — MP4 or MOV (stored as `.mp4`) up to **150 MB**
+* **Response `200 OK`**: `{ "url": "https://…/api/uploads/patient-stories/story-video-….mp4" }`
+
+`posterUrl` and `videoUrl` on create/update may be these uploaded URLs (http or https), a full `https://` poster image URL, or a YouTube / `https://…mp4` video link.
+
+### 23.5 Create Patient Story
 * **Method**: `POST`
 * **Path**: `/api/patient-stories`
 * **Access**: `ADMIN`
-* **Request Body** (`posterUrl` and `videoUrl` must be `https://` URLs; `departmentName` is required unless `departmentId` is provided):
+* **Request Body** (`departmentName` is required unless `departmentId` is provided):
 ```json
 {
   "patientName": "Rohan Mehta",
@@ -2467,14 +2486,14 @@ Manages consented patient video stories/testimonials.
 ```
 * **Response `201 Created`**: `PatientStoryResponse`.
 
-### 23.4 Update Patient Story
+### 23.6 Update Patient Story
 * **Method**: `PUT`
 * **Path**: `/api/patient-stories/{id}`
 * **Access**: `ADMIN`
 * **Request Body**: (Same structure as Create)
 * **Response `200 OK`**: Updated `PatientStoryResponse`.
 
-### 23.5 Delete Patient Story
+### 23.7 Delete Patient Story
 * **Method**: `DELETE`
 * **Path**: `/api/patient-stories/{id}`
 * **Access**: `ADMIN`

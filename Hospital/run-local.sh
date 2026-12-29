@@ -12,6 +12,6 @@ set -a
 source .env
 set +a
 
-mkdir -p ./private-storage/documents ./private-storage/doctors ./private-storage/departments
+mkdir -p ./private-storage/documents ./private-storage/doctors ./private-storage/departments ./private-storage/patient-stories
 
 exec ./mvnw spring-boot:run "$@"

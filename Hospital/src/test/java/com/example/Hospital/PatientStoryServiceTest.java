@@ -12,7 +12,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
@@ -45,12 +44,14 @@ class PatientStoryServiceTest {
     @Mock
     private DepartmentRepository departmentRepository;
 
-    @InjectMocks
     private PatientStoryService storyService;
+
+    private static final String MEDIA_BASE = "https://api.example.com/api/uploads/patient-stories";
 
     @BeforeEach
     void setUp() {
         SecurityContextHolder.clearContext();
+        storyService = new PatientStoryService(storyRepository, departmentRepository, MEDIA_BASE);
     }
 
     @AfterEach
@@ -149,6 +150,21 @@ class PatientStoryServiceTest {
                 null, "Orthopaedics", "https://cdn.example.com/videos/meera.mp4", true, true));
 
         assertThat(response.videoUrl()).endsWith("meera.mp4");
+    }
+
+    @Test
+    void create_hostedUploadVideo_isAccepted() {
+        when(storyRepository.save(any(PatientStory.class))).thenAnswer(returnsFirstArg());
+
+        String video = MEDIA_BASE + "/story-video-abc.mp4";
+        String poster = MEDIA_BASE + "/story-poster-abc.jpg";
+        PatientStoryRequest body = new PatientStoryRequest("Meera S.", "Knee replacement", null,
+                "Orthopaedics", "Quote.", poster, video, 60, true, 1, true, null);
+
+        PatientStoryResponse response = storyService.create(body);
+
+        assertThat(response.videoUrl()).isEqualTo(video);
+        assertThat(response.posterUrl()).isEqualTo(poster);
     }
 
     @Test
