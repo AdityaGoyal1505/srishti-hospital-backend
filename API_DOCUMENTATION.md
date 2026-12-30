@@ -329,6 +329,25 @@ On app mount, frontend fires parallel requests:
 
 All authentication endpoints are **Public (no Authorization header required)**.
 
+### 4.0 App store review account (Google Play / App Store)
+
+For reviewers, configure a dedicated phone and **fixed OTP** (no WhatsApp/SMS is sent for that number):
+
+| Setting | Default |
+|---|---|
+| `HOSPITAL_STORE_REVIEW_PHONE` | `+919876543210` |
+| `HOSPITAL_STORE_REVIEW_OTP` | `123456` |
+
+**Reviewer login:** enter phone `9876543210` (country +91) → **Send OTP** → enter `123456`.
+
+**Seed demo patient + sample appointments** (run once per environment, uses DB from `.env`):
+
+```bash
+cd Hospital && ./scripts/seed-store-review.sh
+```
+
+Creates patient **Google Play Review** (`play-review@srishtihospital.in`) with one upcoming and one completed appointment when at least one doctor account exists.
+
 ### 4.1 Check Phone (Smart Routing)
 Determines whether a phone number belongs to an existing user or a new user.
 * **Method**: `POST`
@@ -2774,6 +2793,8 @@ A complete reference template is available in the repository root as [`.env.exam
 | `HOSPITAL_JWT_SECRET_BASE64` | Base64-encoded 32-byte secret for JWT signing | *(Preconfigured default)* | Strong randomly generated 256-bit Base64 key |
 | `HOSPITAL_JWT_EXPIRATION_SECONDS` | JWT Token validity duration | `3600` (1 hour) | `3600` - `86400` |
 | `HOSPITAL_OTP_HMAC_SECRET` | Secret for hashing & verifying OTPs | *(Preconfigured default)* | Strong random secret |
+| `HOSPITAL_STORE_REVIEW_PHONE` | E.164 phone for Google Play / App Store review login | `+919876543210` | Same; use a dedicated number |
+| `HOSPITAL_STORE_REVIEW_OTP` | Fixed 6-digit OTP for that phone only (no WhatsApp sent) | `123456` | Rotate if leaked; paste in Play Console app-access instructions |
 | `WHATSAPP_PHONE_NUMBER_ID` | Meta WhatsApp Cloud API Phone Number ID | *(Empty)* | Required when profile is `prod` |
 | `WHATSAPP_ACCESS_TOKEN` | Meta System User permanent access token | *(Empty)* | Required when profile is `prod` |
 | `WHATSAPP_OTP_TEMPLATE_NAME` | WhatsApp approved OTP template identifier | `hospital_otp_verification` | Configured template name |
