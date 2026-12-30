@@ -43,19 +43,25 @@ public class OtpAuthenticationService {
     private final OtpDeliveryService otpDeliveryService;
     private final JwtService jwtService;
     private final String hmacSecret;
+    private final String storeReviewPhone;
+    private final String storeReviewOtp;
 
     public OtpAuthenticationService(
             OtpChallengeRepository otpRepository,
             UserRepository userRepository,
             OtpDeliveryService otpDelivery,
             JwtService jwtService,
-            @Value("${hospital.auth.otp-hmac-secret}") String hmacSecret) {
+            @Value("${hospital.auth.otp-hmac-secret}") String hmacSecret,
+            @Value("${hospital.auth.store-review-phone:}") String storeReviewPhone,
+            @Value("${hospital.auth.store-review-otp:}") String storeReviewOtp) {
 
         this.otpRepository = otpRepository;
         this.userRepository = userRepository;
         this.otpDeliveryService = otpDelivery;
         this.jwtService = jwtService;
         this.hmacSecret = hmacSecret;
+        this.storeReviewPhone = storeReviewPhone == null ? "" : storeReviewPhone.trim();
+        this.storeReviewOtp = storeReviewOtp == null ? "" : storeReviewOtp.trim();
 
         if (hmacSecret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException("OTP HMAC secret must be at least 32 bytes");
@@ -212,7 +218,7 @@ public class OtpAuthenticationService {
             otpRepository.save(old);
         }
 
-        String otp = String.format("%06d", RANDOM.nextInt(1_000_000));
+        String otp = storeReviewOtpFor(phone);
 
         OtpChallenge challenge = new OtpChallenge();
         challenge.setPhone(phone);
@@ -226,8 +232,36 @@ public class OtpAuthenticationService {
 
         otpRepository.save(challenge);
 
-        // If sending fails, the transaction rolls back.
-        otpDeliveryService.sendOtp(phone, otp);
+        if (!isStoreReviewPhone(phone)) {
+            // If sending fails, the transaction rolls back.
+            otpDeliveryService.sendOtp(phone, otp);
+        }
+    }
+
+    private String storeReviewOtpFor(String phone) {
+        if (isStoreReviewPhone(phone)) {
+            if (storeReviewOtp.length() != 6 || !storeReviewOtp.chars().allMatch(Character::isDigit)) {
+                throw new IllegalStateException("Store-review OTP must be exactly 6 digits");
+            }
+            return storeReviewOtp;
+        }
+        return String.format("%06d", RANDOM.nextInt(1_000_000));
+    }
+
+    private boolean isStoreReviewPhone(String phone) {
+        if (storeReviewPhone.isBlank() || phone == null || phone.isBlank()) {
+            return false;
+        }
+        return normalizePhone(phone).equals(normalizePhone(storeReviewPhone));
+    }
+
+    /** Accepts E.164 (+919876543210) or 10-digit Indian mobiles for review login docs. */
+    public static String normalizePhone(String phone) {
+        String trimmed = phone.trim();
+        if (trimmed.matches("^[6-9]\\d{9}$")) {
+            return "+91" + trimmed;
+        }
+        return trimmed;
     }
 
     private OtpChallenge verifyCode(
